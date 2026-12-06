@@ -1,5 +1,6 @@
 const Account = require('../models/Account')
 const bcrypt = require('bcryptjs')
+const crypto = require('crypto')
 const jwt = require('jsonwebtoken')
 const { OAuth2Client } = require('google-auth-library')
 const fs = require('fs')
@@ -9,18 +10,27 @@ const path = require('path')
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID)
 const JWT_SECRET = process.env.JWT_SECRET
 const DefaultAvatar = fs.readFileSync(path.join(__dirname, '../../public', 'default-avatar.png'))
+const ALLOWED_PUBLIC_ROLES = ['student', 'employer']
 
-class AccountController {
+const getCookieOptions = (req) => {
+  const isHttps = process.env.NODE_ENV === 'production' || Boolean(req?.secure) || req?.headers?.['x-forwarded-proto'] === 'https'
+  return {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  }
+}
+
+class AuthController {
   // [POST] /register
   register = async (req, res) => {
     try {
       const { authProvider } = req.body
-      if (authProvider == 'local') {
+      if (authProvider === 'local') {
         return this.registerLocal(req, res)
-      } else if (authProvider == 'google') {
+      } else if (authProvider === 'google') {
         return this.registerGoogle(req, res)
-      } else if (authProvider == 'facebook') {
-        return this.registerFacebook(req, res)
       } else {
         return res.status(400).json({ message: 'Phương thức đăng ký không hợp lệ' })
       }
@@ -32,10 +42,16 @@ class AccountController {
   // handle register for local account
   registerLocal = async (req, res) => {
     const { role, email, password, phoneNumber } = req.body
-    const trimmedEmail = email?.trim()
+    const trimmedEmail = email?.trim().toLowerCase()
     const trimmedPhone = phoneNumber?.trim()
     if (!trimmedEmail || !trimmedPhone || !password || !role) {
       return res.status(400).json({ message: 'Thiếu thông tin bắt buộc' })
+    }
+    if (!ALLOWED_PUBLIC_ROLES.includes(role)) {
+      return res.status(403).json({ message: 'Loại tài khoản không hợp lệ' })
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Mật khẩu phải có ít nhất 6 ký tự' })
     }
 
     const [emailExists, phoneExists] = await Promise.all([
@@ -65,17 +81,20 @@ class AccountController {
   registerGoogle = async (req, res) => {
     const { ggToken, role } = req.body
     if (!ggToken || !role) return res.status(400).json({ message: 'Thiếu thông tin bắt buộc' })
+    if (!ALLOWED_PUBLIC_ROLES.includes(role)) {
+      return res.status(403).json({ message: 'Loại tài khoản không hợp lệ' })
+    }
 
     const ticket = await client.verifyIdToken({ idToken: ggToken, audience: process.env.GOOGLE_CLIENT_ID })
     const payload = ticket.getPayload()
     const { email, picture } = payload
 
-    let account = await Account.findOne({ email, deleted: false })
+    let account = await Account.findOne({ email: email.toLowerCase(), deleted: false })
     if (!account) {
       const avatar = await this.fetchImage(picture)
       account = await Account.create({
         role,
-        email,
+        email: email.toLowerCase(),
         password: null,
         phoneNumber: null,
         authProvider: 'google',
@@ -83,57 +102,20 @@ class AccountController {
       })
     }
 
-    this.createAndSetToken(res, account)
-    res.json({ message: 'Đăng kí bằng Google thành công' })
-  }
-
-  // handle register for Facebook account
-  registerFacebook = async (req, res) => {
-    const { fbToken, role } = req.body
-    if (!fbToken || !role) return res.status(400).json({ message: 'Thiếu thông tin bắt buộc' })
-
-    const fbResponse = await axios.get('https://graph.facebook.com/me', {
-      params: {
-        access_token: fbToken,
-        fields: 'id,email,picture'
-      }
-    })
-    const { email, picture } = fbResponse.data
-    if (!email) return res.status(400).json({ message: 'Không lấy được email từ Facebook' })
-
-    let account = await Account.findOne({ email, deleted: false })
-    if (!account) {
-      const picUrl = picture?.data?.url
-      const avatar = picUrl
-        ? await this.fetchImage(picUrl)
-        : { data: DefaultAvatar, contentType: 'image/png' }
-
-      account = await Account.create({
-        role,
-        email,
-        password: null,
-        phoneNumber: null,
-        authProvider: 'facebook',
-        avatar
-      })
-    }
-
-    this.createAndSetToken(res, account)
-    res.json({ message: 'Đăng kí bằng Facebook thành công' })
+    this.createAndSetToken(req, res, account)
+    res.json({ message: 'Đăng ký bằng Google thành công' })
   }
 
   // [POST] /login
   login = async (req, res) => {
     try {
       const { authProvider } = req.body
-      if (authProvider == 'local') {
+      if (authProvider === 'local') {
         return this.loginLocal(req, res)
-      } else if (authProvider == 'google') {
+      } else if (authProvider === 'google') {
         return this.loginGoogle(req, res)
-      } else if (authProvider == 'facebook') {
-        return this.loginFacebook(req, res)
       } else {
-        return res.status(400).json({ message: 'Phương thức đăng nhập không hợp  lệ' })
+        return res.status(400).json({ message: 'Phương thức đăng nhập không hợp lệ' })
       }
     } catch (err) {
       res.status(500).json({ message: 'Lỗi khi đăng nhập', error: err.message })
@@ -145,19 +127,26 @@ class AccountController {
     const { emailOrPhone, password } = req.body
     if (!emailOrPhone || !password) return res.status(400).json({ message: 'Thiếu thông tin bắt buộc' })
 
-    const isEmail = emailOrPhone.includes('@')
+    const trimmed = emailOrPhone.trim()
+    const isEmail = trimmed.includes('@')
     const account = await Account.findOne({
-      [isEmail ? 'email' : 'phoneNumber']: emailOrPhone,
-      deleted: false
+      [isEmail ? 'email' : 'phoneNumber']: isEmail ? trimmed.toLowerCase() : trimmed
     })
 
     if (!account) return res.status(404).json({ message: 'Tài khoản không tồn tại' })
-    if (!account.password) return res.status(400).json({ message: 'Tài khoản không hỗ trợ mật khẩu' })
+    if (account.deleted) {
+      return res.status(403).json({
+        message: account.lockReason
+          ? `Tài khoản đã bị khóa: ${account.lockReason}`
+          : 'Tài khoản đã bị khóa hoặc vô hiệu hóa'
+      })
+    }
+    if (!account.password) return res.status(400).json({ message: 'Tài khoản này đăng nhập bằng Google và chưa thiết lập mật khẩu' })
 
     const match = await bcrypt.compare(password, account.password)
     if (!match) return res.status(401).json({ message: 'Sai mật khẩu' })
 
-    this.createAndSetToken(res, account)
+    this.createAndSetToken(req, res, account)
     res.json({ message: 'Đăng nhập thành công' })
   }
 
@@ -169,41 +158,93 @@ class AccountController {
     const ticket = await client.verifyIdToken({ idToken: ggToken, audience: process.env.GOOGLE_CLIENT_ID })
     const { email } = ticket.getPayload()
 
-    const account = await Account.findOne({ email, deleted: false })
+    const account = await Account.findOne({ email: email.toLowerCase() })
     if (!account) return res.status(401).json({ message: 'Tài khoản Google chưa đăng ký' })
+    if (account.deleted) {
+      return res.status(403).json({
+        message: account.lockReason
+          ? `Tài khoản đã bị khóa: ${account.lockReason}`
+          : 'Tài khoản đã bị khóa hoặc vô hiệu hóa'
+      })
+    }
 
-    this.createAndSetToken(res, account)
+    this.createAndSetToken(req, res, account)
     res.json({ message: 'Đăng nhập Google thành công' })
   }
 
-  // handle login for Facebook account
-  loginFacebook = async (req, res) => {
-    const { fbToken } = req.body
-    if (!fbToken) return res.status(400).json({ message: 'Thiếu token Facebook' })
+  // [POST] /forgot-password
+  forgotPassword = async (req, res) => {
+    try {
+      const email = req.body.email?.trim().toLowerCase()
+      if (!email) return res.status(400).json({ message: 'Vui lòng nhập email của bạn' })
 
-    const fbResponse = await axios.get('https://graph.facebook.com/me', {
-      params: {
-        access_token: fbToken,
-        fields: 'id,email'
+      const account = await Account.findOne({ email, deleted: false })
+      if (!account) {
+        return res.status(404).json({ message: 'Không tìm thấy tài khoản với email này' })
       }
-    })
-    const { email } = fbResponse.data
-    if (!email) return res.status(400).json({ message: 'Không lấy được email từ Facebook' })
 
-    const account = await Account.findOne({ email, deleted: false })
-    if (!account) return res.status(404).json({ message: 'Tài khoản Facebook chưa đăng ký' })
+      const code = String(crypto.randomInt(100000, 999999))
+      account.resetPasswordCode = await bcrypt.hash(code, 8)
+      account.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000)
+      await account.save()
 
-    this.createAndSetToken(res, account)
-    res.json({ message: 'Đăng nhập Facebook thành công' })
+      // In production integrate an SMTP mailer; in non-prod return devCode for immediate testing
+      const response = {
+        message: 'Mã xác nhận đặt lại mật khẩu đã được tạo và có hiệu lực trong 15 phút.'
+      }
+      if (process.env.NODE_ENV !== 'production') {
+        response.devResetCode = code
+      }
+      return res.status(200).json(response)
+    } catch (err) {
+      return res.status(500).json({ message: 'Lỗi xử lý yêu cầu đặt lại mật khẩu', error: err.message })
+    }
+  }
+
+  // [POST] /reset-password
+  resetPassword = async (req, res) => {
+    try {
+      const { email, code, newPassword } = req.body
+      const trimmedEmail = email?.trim().toLowerCase()
+      if (!trimmedEmail || !code || !newPassword) {
+        return res.status(400).json({ message: 'Vui lòng điền đầy đủ email, mã xác nhận và mật khẩu mới' })
+      }
+      if (newPassword.length < 6) {
+        return res.status(400).json({ message: 'Mật khẩu mới phải có ít nhất 6 ký tự' })
+      }
+
+      const account = await Account.findOne({ email: trimmedEmail, deleted: false })
+      if (!account || !account.resetPasswordCode || !account.resetPasswordExpires) {
+        return res.status(400).json({ message: 'Yêu cầu đặt lại mật khẩu không hợp lệ hoặc đã hết hạn' })
+      }
+      if (account.resetPasswordExpires < new Date()) {
+        return res.status(400).json({ message: 'Mã xác nhận đã hết hạn, vui lòng yêu cầu mã mới' })
+      }
+
+      const validCode = await bcrypt.compare(String(code).trim(), account.resetPasswordCode)
+      if (!validCode) {
+        return res.status(400).json({ message: 'Mã xác nhận không chính xác' })
+      }
+
+      account.password = newPassword
+      account.resetPasswordCode = null
+      account.resetPasswordExpires = null
+      await account.save()
+
+      return res.status(200).json({ message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập ngay.' })
+    } catch (err) {
+      return res.status(500).json({ message: 'Lỗi đặt lại mật khẩu', error: err.message })
+    }
   }
 
   // [POST] /logout
   logout = async (req, res) => {
     try {
+      const opts = getCookieOptions(req)
       res.clearCookie('token', {
-        httpOnly: true,
-        secure: true,
-        sameSite: 'none'
+        httpOnly: opts.httpOnly,
+        secure: opts.secure,
+        sameSite: opts.sameSite
       })
       res.json({ message: 'Đăng xuất thành công' })
     } catch (err) {
@@ -212,14 +253,9 @@ class AccountController {
   }
 
   // create and set JWT token in cookie
-  createAndSetToken = (res, account) => {
-    const token = jwt.sign({ id: account._id, type: account.role }, JWT_SECRET, { expiresIn: '30m' })
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'none',
-      maxAge: 7 * 24 * 60 * 60 * 1000
-    })
+  createAndSetToken = (req, res, account) => {
+    const token = jwt.sign({ id: account._id, type: account.role }, JWT_SECRET, { expiresIn: '7d' })
+    res.cookie('token', token, getCookieOptions(req))
   }
 
   // fetch image from URL and return as Buffer
@@ -236,4 +272,4 @@ class AccountController {
   }
 }
 
-module.exports = new AccountController()
+module.exports = new AuthController()

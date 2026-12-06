@@ -24,24 +24,20 @@ const StudentProfile = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target
-    setForm({ ...form, [name]: value })
+    setForm((prev) => ({ ...prev, [name]: value }))
   }
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [majorsData, specsData] = await Promise.all([
-          apiFetch('/majors'),
-          apiFetch('/specs')
-        ])
-
-        setMajorList(majorsData)
-        setSpecList(specsData)
-      } catch (err) {
-        console.error('Fetch data failed:', err)
-      }
-    }
-    loadData()
+    let ignore = false
+    Promise.all([
+      apiFetch('/majors').catch(() => []),
+      apiFetch('/specs').catch(() => [])
+    ]).then(([majorsData, specsData]) => {
+      if (ignore) return
+      setMajorList(Array.isArray(majorsData) ? majorsData : [])
+      setSpecList(Array.isArray(specsData) ? specsData : [])
+    })
+    return () => { ignore = true }
   }, [])
 
   const handleSubmit = async (e) => {
@@ -55,6 +51,7 @@ const StudentProfile = () => {
       }
     }
 
+    setError('')
     setLoading(true)
 
     try {
@@ -62,11 +59,11 @@ const StudentProfile = () => {
       await apiFetch('/account/profile', 'PUT')
       const user = await apiFetch('/account/detail', 'GET')
       updateTimestamp()
+      setUser(user)
       navigate('/')
-      setTimeout(() => setUser(user), 1000)
     } catch (err) {
       console.error(err)
-      setError('Tạo profile thất bại, vui lòng thử lại.')
+      setError(err.message || 'Tạo hồ sơ thất bại, vui lòng thử lại.')
     } finally {
       setLoading(false)
     }
@@ -74,62 +71,73 @@ const StudentProfile = () => {
 
   return (
     <Profile
-      title="Tạo profile cho người tìm việc"
-      caption="Tạo hồ sơ cá nhân để gây ấn tượng với nhà tuyển dụng và mở ra những cơ hội nghề nghiệp phù hợp."
+      title="Tạo hồ sơ ứng viên"
+      caption="Xây dựng hồ sơ cá nhân đầy đủ để gây ấn tượng với nhà tuyển dụng và nhận đề xuất công việc phù hợp."
     >
-      <form onSubmit={handleSubmit} className="pb-20">
-        <section className="p-10 border border-gray-200 shadow-md bg-white-low rounded-medium">
-          <h2 className="mb-6 text-xl font-bold">Thông tin ứng viên</h2>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <div className="space-y-6">
+      <form onSubmit={handleSubmit}>
+        <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 shadow-sm">
+          <h2 className="font-display text-xl font-bold text-ink mb-6">Thông tin ứng viên</h2>
+          {error && (
+            <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+              {error}
+            </p>
+          )}
+          <div className="space-y-5">
             <div>
-              <label className="block mb-1 text-sm font-bold text-gray-700">
-                Họ và tên
+              <label htmlFor="sp-name" className="mb-1.5 block text-sm font-semibold text-ink">
+                Họ và tên <span className="text-rose-600">*</span>
               </label>
               <input
+                id="sp-name"
                 type="text"
                 name="name"
+                required
                 value={form.name}
                 onChange={handleChange}
-                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="VD: Nguyen Van A"
+                className="input-field input-field-focus w-full"
+                placeholder="VD: Nguyễn Văn A"
               />
             </div>
 
             <div>
-              <label className="block mb-1 text-sm font-bold text-gray-700">
-                Mã sinh viên
+              <label htmlFor="sp-mssv" className="mb-1.5 block text-sm font-semibold text-ink">
+                Mã sinh viên <span className="text-rose-600">*</span>
               </label>
               <input
+                id="sp-mssv"
                 type="text"
                 name="mssv"
+                required
                 value={form.mssv}
                 onChange={handleChange}
-                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input-field input-field-focus w-full"
                 placeholder="VD: 4551050232"
               />
             </div>
 
             <div>
-              <label className="block mb-1 text-sm font-bold text-gray-700">
-                Trường
+              <label htmlFor="sp-university" className="mb-1.5 block text-sm font-semibold text-ink">
+                Trường đại học / Cao đẳng <span className="text-rose-600">*</span>
               </label>
               <input
+                id="sp-university"
                 type="text"
                 name="university"
+                required
                 value={form.university}
                 onChange={handleChange}
-                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input-field input-field-focus w-full"
                 placeholder="VD: Đại học Quy Nhơn"
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block mb-1 text-sm font-bold text-gray-700">
-                  Ngành
+                <label htmlFor="sp-major" className="mb-1.5 block text-sm font-semibold text-ink">
+                  Ngành học
                 </label>
                 <select
+                  id="sp-major"
                   name="major"
                   value={form.major}
                   onChange={(e) =>
@@ -139,7 +147,7 @@ const StudentProfile = () => {
                       specialization: ''
                     }))
                   }
-                  className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="input-field input-field-focus w-full"
                 >
                   <option value="">-- Chọn ngành --</option>
                   {majorList.map((major) => (
@@ -151,19 +159,15 @@ const StudentProfile = () => {
               </div>
 
               <div>
-                <label className="block mb-1 text-sm font-bold text-gray-700">
-                  Chuyên Ngành
+                <label htmlFor="sp-spec" className="mb-1.5 block text-sm font-semibold text-ink">
+                  Chuyên ngành
                 </label>
                 <select
+                  id="sp-spec"
                   name="specialization"
                   value={form.specialization}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      specialization: e.target.value
-                    }))
-                  }
-                  className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={handleChange}
+                  className="input-field input-field-focus w-full"
                 >
                   <option value="">-- Chọn chuyên ngành --</option>
                   {specList
@@ -177,22 +181,27 @@ const StudentProfile = () => {
               </div>
             </div>
 
-            {/* Nút huỷ */}
-            <div className="flex items-center gap-4">
-              <div
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
                 onClick={() => navigate('/')}
-                className="px-6 py-2 text-white transition rounded-full cursor-pointer bg-red hover:bg-red-700"
+                className="rounded-xl border border-line bg-canvas px-5 py-2.5 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors cursor-pointer"
               >
                 Huỷ
-              </div>
-              {/* Nút submit */}
+              </button>
               <button
                 type="submit"
-                className="relative px-6 py-2 text-white transition rounded-full cursor-pointer bg-blue hover:bg-blue-700 disabled:bg-blue-700"
+                className="relative rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors cursor-pointer disabled:opacity-60"
                 disabled={loading}
               >
-                <span className={`${loading ? 'invisible' : 'visible'}`}>Hoàn tất</span>
-                {loading && <SpinnerLoading width={6} height={6} className={'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'} />}
+                <span className={loading ? 'invisible' : 'visible'}>Hoàn tất</span>
+                {loading && (
+                  <SpinnerLoading
+                    width={5}
+                    height={5}
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+                  />
+                )}
               </button>
             </div>
           </div>

@@ -15,7 +15,7 @@ const StudentInfo = ({
     name: {
       label: 'Họ và tên',
       required: true,
-      placeholder: 'VD: Nguyen Van A',
+      placeholder: 'VD: Nguyễn Văn A',
       type: 'text'
     },
     mssv: {
@@ -25,7 +25,7 @@ const StudentInfo = ({
       type: 'text'
     },
     university: {
-      label: 'Trường',
+      label: 'Trường đại học / Cao đẳng',
       required: true,
       placeholder: 'VD: Đại học Quy Nhơn',
       type: 'text'
@@ -33,56 +33,59 @@ const StudentInfo = ({
   }
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [majorsData, specsData] = await Promise.all([
-          apiFetch('/majors'),
-          apiFetch('/specs')
-        ])
-        setMajorList(majorsData)
-        setSpecList(specsData)
-      } catch (err) {
-        console.error('Fetch data failed:', err)
-      }
-    }
-
-    loadData()
+    let ignore = false
+    Promise.all([
+      apiFetch('/majors').catch(() => []),
+      apiFetch('/specs').catch(() => [])
+    ]).then(([majorsData, specsData]) => {
+      if (ignore) return
+      setMajorList(Array.isArray(majorsData) ? majorsData : [])
+      setSpecList(Array.isArray(specsData) ? specsData : [])
+    })
+    return () => { ignore = true }
   }, [])
 
   return (
     <form onSubmit={handleSubmit}>
-      <section className="p-10 border border-gray-200 shadow-md bg-white-low rounded-medium">
-        <h2 className="mb-2 text-2xl font-bold">Cài đặt thông tin sinh viên</h2>
-        <p className="mb-6 text-sm text-black">
-          <span className="text-red-500">*</span> Các thông tin bắt buộc
-        </p>
+      <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 shadow-xs">
+        <div className="border-b border-line pb-5 mb-6">
+          <h2 className="font-display text-xl font-bold text-ink">Cài đặt thông tin sinh viên</h2>
+          <p className="mt-1 text-xs sm:text-sm text-ink-muted">
+            Các trường có dấu <span className="font-semibold text-rose-600">*</span> là thông tin bắt buộc để gợi ý việc làm phù hợp.
+          </p>
+        </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5 max-w-2xl">
           {Object.entries(fieldConfigs).map(([key, config]) => (
             <div key={key}>
-              <label className="block mb-1 text-sm font-bold text-gray-700">
-                {config.label} {config.required && <span className="text-red-500">*</span>}
+              <label htmlFor={`student-${key}`} className="mb-1.5 block text-sm font-semibold text-ink">
+                {config.label}{' '}
+                {config.required && <span className="text-rose-600">*</span>}
               </label>
               <input
+                id={`student-${key}`}
                 type={config.type}
                 name={key}
+                required={config.required}
                 value={profile[key] || ''}
                 onChange={handleChange}
                 placeholder={config.placeholder}
-                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input-field input-field-focus w-full"
               />
             </div>
           ))}
 
-          {/* Chọn ngành và chuyên ngành */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block mb-1 text-sm font-bold text-gray-700">Ngành</label>
+              <label htmlFor="student-major" className="mb-1.5 block text-sm font-semibold text-ink">
+                Ngành học
+              </label>
               <select
+                id="student-major"
                 name="major"
-                value={profile.major}
+                value={profile.major || ''}
                 onChange={handleChange}
-                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input-field input-field-focus w-full"
               >
                 <option value="">-- Chọn ngành --</option>
                 {majorList.map((major) => (
@@ -94,16 +97,19 @@ const StudentInfo = ({
             </div>
 
             <div>
-              <label className="block mb-1 text-sm font-bold text-gray-700">Chuyên ngành</label>
+              <label htmlFor="student-spec" className="mb-1.5 block text-sm font-semibold text-ink">
+                Chuyên ngành
+              </label>
               <select
+                id="student-spec"
                 name="specialization"
-                value={profile.specialization}
+                value={profile.specialization || ''}
                 onChange={handleChange}
-                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input-field input-field-focus w-full"
               >
                 <option value="">-- Chọn chuyên ngành --</option>
                 {specList
-                  .filter(spec => spec.major === profile.major)
+                  .filter((spec) => spec.major === profile.major)
                   .map((spec) => (
                     <option key={spec._id} value={spec._id}>
                       {spec.name}
@@ -113,29 +119,29 @@ const StudentInfo = ({
             </div>
           </div>
 
-          {/* Email readonly */}
           <div>
-            <label className="block mb-1 text-sm font-bold text-gray-700">
-              Email <span className="text-red-500">*</span>
+            <label htmlFor="student-email" className="mb-1.5 block text-sm font-semibold text-ink">
+              Email đăng nhập <span className="text-rose-600">*</span>
             </label>
             <input
+              id="student-email"
               type="email"
               name="email"
               value={email}
               readOnly
-              className="w-full px-4 py-2 text-gray-800 bg-gray-300 rounded-full cursor-not-allowed focus:outline-none"
+              className="input-field w-full bg-surface-muted text-ink-muted cursor-not-allowed"
             />
           </div>
 
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={loadingSubmit}
-            className={`px-6 py-2 text-white transition rounded-full cursor-pointer bg-blue hover:opacity-90 ${loadingSubmit ? 'opacity-50 cursor-not-allowed' : ''
-              }`}
-          >
-            {loadingSubmit ? 'Đang lưu...' : 'Lưu lại'}
-          </button>
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={loadingSubmit}
+              className="rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {loadingSubmit ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </button>
+          </div>
         </div>
       </section>
     </form>

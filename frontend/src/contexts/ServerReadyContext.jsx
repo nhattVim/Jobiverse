@@ -1,56 +1,54 @@
 import React, { createContext, useEffect, useState } from 'react'
 
-const ServerReadyContext = createContext(false)
+const ServerReadyContext = createContext({ ready: true, checking: false, offline: false })
 
 export function ServerReadyProvider({ children }) {
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState(null)
+  const [status, setStatus] = useState({ ready: true, checking: false, offline: false })
 
   useEffect(() => {
-    const ping = async (retry = 0, maxRetry = 15, delay = 2000) => {
+    const apiUrl = import.meta.env.VITE_API_URL
+    if (!apiUrl) return
+
+    let cancelled = false
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5000)
+
+    const checkHealth = async () => {
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/health-check`)
-        if (res.ok) {
-          setReady(true)
-        } else {
-          throw new Error('Server chưa sẵn sàng')
+        const res = await fetch(`${apiUrl}/health-check`, { signal: controller.signal })
+        if (!cancelled) {
+          setStatus({ ready: res.ok, checking: false, offline: !res.ok })
         }
       } catch {
-        if (retry < maxRetry) {
-          setTimeout(() => ping(retry + 1, maxRetry, delay), delay)
-        } else {
-          setError('Không thể kết nối đến server. Vui lòng thử lại sau.')
+        if (!cancelled) {
+          setStatus({ ready: false, checking: false, offline: true })
         }
+      } finally {
+        clearTimeout(timer)
       }
     }
 
-    ping()
+    // Run asynchronously after initial paint so LCP/FCP are never blocked
+    const idleId = 'requestIdleCallback' in window
+      ? window.requestIdleCallback(checkHealth, { timeout: 1500 })
+      : setTimeout(checkHealth, 300)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      controller.abort()
+      if ('cancelIdleCallback' in window && typeof idleId === 'number') {
+        window.cancelIdleCallback(idleId)
+      } else {
+        clearTimeout(idleId)
+      }
+    }
   }, [])
 
-  if (error) return <ErrorScreen message={error} />
-  if (!ready) return <LoadingScreen />
-
-  return <ServerReadyContext.Provider value={true}>{children}</ServerReadyContext.Provider>
-}
-
-function ErrorScreen({ message }) {
   return (
-    <div className="flex items-center justify-center h-screen bg-white">
-      <div className="text-center">
-        <p className="text-lg text-red-600">{message}</p>
-      </div>
-    </div>
-  )
-}
-
-function LoadingScreen() {
-  return (
-    <div className="flex items-center justify-center h-screen bg-white">
-      <div className="text-center">
-        <div className="w-12 h-12 mx-auto mb-4 border-b-4 border-blue-500 rounded-full animate-spin"></div>
-        <p className="text-lg text-gray-700">Đang khởi động server, vui lòng chờ một chút...</p>
-      </div>
-    </div>
+    <ServerReadyContext.Provider value={status}>
+      {children}
+    </ServerReadyContext.Provider>
   )
 }
 

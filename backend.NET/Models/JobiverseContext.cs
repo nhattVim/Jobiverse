@@ -68,7 +68,7 @@ public partial class JobiverseContext : DbContext
                 .HasDefaultValueSql("'uuid()'")
                 .HasColumnName("AccountID");
             entity.Property(e => e.AccountRole).HasColumnType("enum('admin','employer','student')");
-            entity.Property(e => e.AuthProvider).HasColumnType("enum('local','google','facebook')");
+            entity.Property(e => e.AuthProvider).HasColumnType("enum('local','google')");
             entity.Property(e => e.Avatar).HasColumnType("mediumblob");
             entity.Property(e => e.AvatarType).HasMaxLength(50);
             entity.Property(e => e.Deleted).HasDefaultValueSql("'0'");

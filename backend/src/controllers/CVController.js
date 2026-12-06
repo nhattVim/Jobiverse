@@ -197,13 +197,20 @@ class CVController {
     }
   }
 
-  // [PUT] /cv
+  // [PUT] /cv/:id
   async updateCV(req, res) {
     try {
       const cvId = req.params.id
+      const student = await Student.findOne({ account: req.account._id })
+      if (!student) return res.status(404).json({ message: 'Không tìm thấy sinh viên' })
 
-      const cv = await CV.findByIdAndUpdate(cvId, { ...req.body, lastUpdated: Date.now() }, { new: true })
-      if (!cv) return res.status(404).json({ message: 'CV không tồn tại' })
+      const { student: _ignoreStudent, ...payload } = req.body
+      const cv = await CV.findOneAndUpdate(
+        { _id: cvId, student: student._id },
+        { ...payload, lastUpdated: Date.now() },
+        { new: true }
+      )
+      if (!cv) return res.status(404).json({ message: 'CV không tồn tại hoặc không thuộc quyền sở hữu của bạn' })
 
       res.status(200).json({ cv })
     } catch (err) {
@@ -215,12 +222,11 @@ class CVController {
   async deleteCV(req, res) {
     try {
       const cvId = req.params.id
-
-      const cv = await CV.findById(cvId)
-      if (!cv) return res.status(404).json({ message: 'CV không tồn tại' })
-
-      const student = await Student.findById(cv.student)
+      const student = await Student.findOne({ account: req.account._id })
       if (!student) return res.status(404).json({ message: 'Không tìm thấy sinh viên' })
+
+      const cv = await CV.findOne({ _id: cvId, student: student._id })
+      if (!cv) return res.status(404).json({ message: 'CV không tồn tại hoặc không thuộc quyền sở hữu của bạn' })
 
       if (student.defaultCV?.cv?.toString() === cvId && student.defaultCV?.type === 'CV') {
         student.defaultCV = undefined
@@ -239,12 +245,11 @@ class CVController {
   async deleteUpCV(req, res, next) {
     try {
       const cvId = req.params.id
-
-      const upCV = await CVUpload.findById(cvId)
-      if (!upCV) return res.status(404).json({ message: 'CV không tồn tại' })
-
-      const student = await Student.findById(upCV.student)
+      const student = await Student.findOne({ account: req.account._id })
       if (!student) return res.status(404).json({ message: 'Không tìm thấy sinh viên' })
+
+      const upCV = await CVUpload.findOne({ _id: cvId, student: student._id })
+      if (!upCV) return res.status(404).json({ message: 'CV không tồn tại hoặc không thuộc quyền sở hữu của bạn' })
 
       if (student.defaultCV?.cv?.toString() === cvId && student.defaultCV?.type === 'CVUpload') {
         student.defaultCV = undefined

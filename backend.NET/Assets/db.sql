@@ -7,7 +7,7 @@ USE Jobiverse;
 CREATE TABLE Accounts(
     AccountID VARCHAR(50) PRIMARY KEY DEFAULT (UUID()),
     AccountRole ENUM('admin', 'employer', 'student') NOT NULL,
-    AuthProvider ENUM('local', 'google', 'facebook') NOT NULL,
+    AuthProvider ENUM('local', 'google') NOT NULL,
     Email VARCHAR(150) UNIQUE,
     Avatar MEDIUMBLOB,
     AvatarType VARCHAR(50),

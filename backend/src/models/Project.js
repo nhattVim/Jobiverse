@@ -28,6 +28,31 @@ const ProjectSchema = new mongoose.Schema({
     enum: ['open', 'closed', 'in-progress'],
     default: 'open'
   },
+  approvalStatus: {
+    type: String,
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'approved'
+  },
+  rejectionReason: {
+    type: String,
+    default: ''
+  },
+  isFeatured: {
+    type: Boolean,
+    default: false
+  },
+  education: {
+    type: String,
+    default: ''
+  },
+  gpa: {
+    type: String,
+    default: ''
+  },
+  viewsCount: {
+    type: Number,
+    default: 0
+  },
   applicants: [{
     _id: false,
     student: {
@@ -44,9 +69,12 @@ const ProjectSchema = new mongoose.Schema({
     coverLetter: String,
     status: {
       type: String,
-      enum: ['pending', 'rejected', 'accepted', 'invited', 'declinedInvitation'],
+      enum: ['pending', 'reviewing', 'interviewing', 'rejected', 'accepted', 'invited', 'declinedInvitation'],
       default: 'pending'
     },
+    interviewDate: Date,
+    interviewLocation: String,
+    employerNote: String,
     appliedAt: {
       type: Date,
       default: Date.now

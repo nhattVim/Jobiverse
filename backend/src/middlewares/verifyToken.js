@@ -12,14 +12,7 @@ const verifyToken = ([...role]) => {
     try {
       const decoded = jwt.verify(token, JWT_SECRET)
       const account = await Account.findById(decoded.id)
-      if (!account) return res.status(498).json({ message: 'Token không đúng' })
-
-      console.log()
-      console.log('========================')
-      console.log('Token role:', account.role)
-      console.log('Required role:', role)
-      console.log('========================')
-      console.log()
+      if (!account || account.deleted) return res.status(498).json({ message: 'Tài khoản không hợp lệ hoặc đã bị khóa' })
 
       if (role.length > 0 && !role.includes(account.role)) {
         return res.status(403).json({ message: 'Account không có quyền truy cập' })

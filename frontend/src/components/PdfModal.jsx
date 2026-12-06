@@ -1,6 +1,8 @@
-import { XMarkIcon } from '@heroicons/react/24/solid'
-import React, { useState, useEffect, useMemo } from 'react'
+import { ArrowDownTrayIcon, DocumentTextIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
+import 'react-pdf/dist/esm/Page/AnnotationLayer.css'
+import 'react-pdf/dist/esm/Page/TextLayer.css'
 import SpinnerLoading from '../shared/loading/SpinnerLoading'
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -11,91 +13,119 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 export default function PdfModal({ cvId, onClose }) {
   const [numPages, setNumPages] = useState(null)
   const [pageNumber, setPageNumber] = useState(1)
+  const [loadError, setLoadError] = useState(false)
+  const dialogRef = useRef(null)
 
+  const fileUrl = `${import.meta.env.VITE_API_URL}/cv/uploads/${cvId}`
   const file = useMemo(() => ({
-    url: `${import.meta.env.VITE_API_URL}/cv/uploads/${cvId}`,
+    url: fileUrl,
     withCredentials: true
-  }), [cvId])
+  }), [fileUrl])
 
   useEffect(() => {
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [])
-
-  useEffect(() => {
-    const handler = e => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    const dialog = dialogRef.current
+    if (dialog && !dialog.open) dialog.showModal()
+    const handleClose = () => onClose?.()
+    dialog?.addEventListener('close', handleClose)
+    return () => dialog?.removeEventListener('close', handleClose)
   }, [onClose])
 
-  function onDocumentLoadSuccess({ numPages }) {
-    setNumPages(numPages)
-    setPageNumber(1)
-  }
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onClose}
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: 'any' })}
+      aria-labelledby="pdf-modal-title"
+      className="modern-dialog m-auto w-[min(95vw,820px)] max-h-[92dvh] rounded-2xl bg-surface p-0 text-ink shadow-2xl border border-line"
     >
-      <div className="relative">
-        <div className="fixed z-50 flex justify-end w-full max-w-3xl px-3 py-2 bg-white rounded-tl-lg rounded-tr-lg drop-shadow">
-          <div
-            onClick={onClose}
-            className="p-1 font-bold rounded-full cursor-pointer text-gray-dark bg-white-mid hover:bg-red-100 hover:text-red"
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3.5">
+        <h1 id="pdf-modal-title" className="font-display text-base font-bold text-ink">
+          Xem trước hồ sơ CV
+        </h1>
+        <div className="flex items-center gap-2">
+          <a
+            href={fileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted transition-colors"
           >
-            <XMarkIcon className="w-3 h-3" />
-          </div>
-        </div>
-
-        <div
-          className="bg-white w-3xl  max-h-[88vh] overflow-y-auto shadow-lg scrollbar-custom mt-[36px] mb-4 p-5"
-          onClick={e => e.stopPropagation()}
-        >
-          <Document
-            file={file}
-            onLoadSuccess={onDocumentLoadSuccess}
-            loading={
-              <SpinnerLoading color='border-blue' />
-            }
-            className="relative flex justify-center select-none"
+            <ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
+            Tải xuống
+          </a>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Đóng xem trước"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors cursor-pointer"
           >
-
-            <Page pageNumber={pageNumber} width={720} />
-
-            {numPages > 1 && (
-              <div className="fixed z-40 flex justify-center mt-4 mb-4 -translate-x-1/2 bottom-6 left-1/2">
-                <div className="flex items-center gap-2 px-4 py-1 text-sm text-white rounded-full shadow-lg select-none bg-black/60 w-fit">
-                  <button
-                    onClick={() => setPageNumber(pageNumber - 1)}
-                    disabled={pageNumber <= 1}
-                    className="px-4 py-2 disabled:opacity-50"
-                  >
-                    Prev
-                  </button>
-                  <p className="text-gray-light">
-                    Page {pageNumber} of {numPages}
-                  </p>
-                  <button
-                    onClick={() => setPageNumber(pageNumber + 1)}
-                    disabled={pageNumber >= numPages}
-                    className="px-4 py-2 disabled:opacity-50"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </Document>
-        </div>
-
-        <div className="absolute bottom-0 left-0 right-0 z-20 flex flex-col items-center justify-between w-full h-4 max-w-3xl bg-white border-t rounded-bl-lg rounded-br-lg border-white-low">
+            <XMarkIcon className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
       </div>
-    </div>
+
+      <div className="max-h-[78dvh] overflow-y-auto p-4 sm:p-6 bg-canvas flex flex-col items-center">
+        {loadError ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center max-w-sm">
+            <DocumentTextIcon className="h-12 w-12 text-ink-subtle mb-3" aria-hidden="true" />
+            <p className="font-semibold text-ink">Không thể xem trực tiếp định dạng tệp này</p>
+            <p className="mt-1 text-sm text-ink-muted">
+              Tệp Word (.doc/.docx) hoặc tệp hỏng không hỗ trợ xem trực tiếp trong trình duyệt. Bạn có thể tải xuống để mở.
+            </p>
+            <a
+              href={fileUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
+            >
+              <ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" />
+              Tải tệp CV xuống
+            </a>
+          </div>
+        ) : (
+          <Document
+            file={file}
+            onLoadSuccess={({ numPages: total }) => {
+              setNumPages(total)
+              setPageNumber(1)
+            }}
+            onLoadError={() => setLoadError(true)}
+            loading={
+              <div className="py-12">
+                <SpinnerLoading color="border-brand" />
+              </div>
+            }
+            className="flex flex-col items-center"
+          >
+            <Page
+              pageNumber={pageNumber}
+              width={Math.min(720, typeof window !== 'undefined' ? window.innerWidth - 64 : 720)}
+            />
+          </Document>
+        )}
+      </div>
+
+      {numPages > 1 && !loadError && (
+        <div className="flex items-center justify-center gap-3 border-t border-line bg-surface px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+            disabled={pageNumber <= 1}
+            className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-40 cursor-pointer"
+          >
+            Trang trước
+          </button>
+          <span className="text-sm text-ink-muted">
+            Trang {pageNumber} / {numPages}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPageNumber((p) => Math.min(numPages, p + 1))}
+            disabled={pageNumber >= numPages}
+            className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-40 cursor-pointer"
+          >
+            Trang sau
+          </button>
+        </div>
+      )}
+    </dialog>
   )
 }

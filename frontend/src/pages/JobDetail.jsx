@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import { useEffect, useCallback, useState, useContext } from 'react'
 import {
   useParams,
@@ -6,8 +5,7 @@ import {
   useLocation,
   useSearchParams
 } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
-
+import { toast } from 'react-toastify'
 import Banner from '../components/Banner'
 import { ROUTES } from '../routes/routePaths'
 import ApplyPopup from '../components/ApplyPopup'
@@ -15,13 +13,11 @@ import { UserContext } from '../contexts/UserContext'
 import apiFetch from '../services/api'
 import CVPreviewModal from '../components/CVPreviewModal'
 import PdfModal from '../components/PdfModal'
-import { ToastContainer, toast } from 'react-toastify'
 import { ApplicationStatusContext } from '../contexts/ApplicationStatusContext'
 import JobInfo from '../components/JobInfo'
 import Applicants from '../components/Applicants'
 import Accepted from '../components/Accepted'
 import Invited from '../components/Invited'
-import JobInfoSkeleton from '../shared/loading/JobInfoSkeleton'
 import Pagination from '../components/Pagination'
 
 const JobDetail = () => {
@@ -29,15 +25,13 @@ const JobDetail = () => {
   const { user } = useContext(UserContext)
   const { statusMap, loading } = useContext(ApplicationStatusContext)
   const [searchParams] = useSearchParams()
-  const isFavoritedInitial = searchParams.get('isFavorited') === 'true'
   const location = useLocation()
   const navigate = useNavigate()
 
-  const [isOpen, setIsOpen] = useState(
-    searchParams.get('openApply') === 'true'
-  )
-  const [searchQuery, setSearchQuery] = useState(!searchParams.get('q') ? '' : searchParams.get('q'))
-  const [isFavorited, setIsFavorited] = useState(isFavoritedInitial)
+  const [isOpen, setIsOpen] = useState(searchParams.get('openApply') === 'true')
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '')
+  const [province, setProvince] = useState('')
+  const [isFavorited, setIsFavorited] = useState(searchParams.get('isFavorited') === 'true')
   const [project, setProject] = useState(null)
   const [applicantDetails, setApplicantDetails] = useState([])
   const [acceptedDetails, setAcceptedDetails] = useState([])
@@ -49,7 +43,7 @@ const JobDetail = () => {
   const [applicantsLimit] = useState(10)
   const [applicantsPagination, setApplicantsPagination] = useState(null)
 
-  const isOwner = project?.account?._id === user?._id
+  const isOwner = Boolean(user && project?.account?._id === user._id)
 
   const fetchFullProjectData = useCallback(async (page = applicantsPage) => {
     try {
@@ -57,14 +51,13 @@ const JobDetail = () => {
       setProject(res)
       setApplicantsPagination(res.applicantsPagination)
 
-      let pending = res.pendingApplicants
-      let accepted = []
-      let invited = []
+      const pending = res.pendingApplicants || []
+      const accepted = []
+      const invited = []
 
       res.applicants?.forEach((applicant) => {
-        if (applicant.status === 'accepted') {
-          accepted.push(applicant)
-        } else if (applicant.status === 'invited' || applicant.status === 'declinedInvitation') {
+        if (applicant.status === 'accepted') accepted.push(applicant)
+        else if (applicant.status === 'invited' || applicant.status === 'declinedInvitation') {
           invited.push(applicant)
         }
       })
@@ -73,59 +66,59 @@ const JobDetail = () => {
       setAcceptedDetails(accepted)
       setInvitedDetails(invited)
     } catch (error) {
+      toast.error('Không thể tải thông tin tin tuyển dụng')
       console.error('Error fetching project data:', error)
     }
   }, [id, applicantsPage, applicantsLimit])
 
-  const handleFavorite = async () => {
-    if (!user) {
-      alert('Vui lòng đăng nhập để sử dụng chức năng này!')
-      return
-    }
-    const newFavoriteState = !isFavorited
-    setIsFavorited(newFavoriteState)
-
-    try {
-      if (newFavoriteState) {
-        await apiFetch('/favorites', 'POST', { projectId: project._id })
-      } else {
-        await apiFetch(`/favorites/${project._id}`, 'DELETE')
-      }
-    } catch (err) {
-      console.error('Failed to save favorite state', err)
-      setIsFavorited(!newFavoriteState)
-    }
-  }
+  // Verify real favorite status from backend when user is logged in
+  useEffect(() => {
+    if (!user || !id) return
+    apiFetch('/favorites', 'GET')
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setIsFavorited(list.some((f) => f.project?._id === id))
+        }
+      })
+      .catch(() => {})
+  }, [user, id])
 
   useEffect(() => {
     fetchFullProjectData(applicantsPage)
   }, [isOpen, fetchFullProjectData, applicantsPage])
 
-  useEffect(() => {
-    // Chỉ scroll lên đầu trang khi chuyển trang phân trang (không phải lần đầu load)
-    if (applicantsPagination && applicantsPagination.totalPages > 1) {
-      const timeout = setTimeout(() => {
-        window.scrollTo(0, 0)
-      }, 200)
-      return () => clearTimeout(timeout)
+  const handleFavorite = async () => {
+    if (!user) {
+      toast.info('Vui lòng đăng nhập để lưu việc làm')
+      navigate(ROUTES.LOGIN)
+      return
     }
-  }, [applicantsPage, applicantDetails, applicantsPagination])
+    const nextState = !isFavorited
+    setIsFavorited(nextState)
+    try {
+      if (nextState) {
+        await apiFetch('/favorites', 'POST', { projectId: project._id })
+        toast.success('Đã lưu vào việc làm yêu thích')
+      } else {
+        await apiFetch(`/favorites/${project._id}`, 'DELETE')
+        toast.info('Đã bỏ lưu việc làm')
+      }
+    } catch {
+      setIsFavorited(!nextState)
+      toast.error('Không thể cập nhật trạng thái lưu')
+    }
+  }
 
-  useEffect(() => {
-    document.body.classList.toggle('overflow-hidden', isOpen)
-    return () => document.body.classList.remove('overflow-hidden')
-  }, [isOpen])
-
-  const handleApplyClick = async (studentId, action) => {
+  const handleApplyClick = async (studentId, action, payload = {}) => {
     try {
       await apiFetch(`/projects/${id}/respond/${studentId}`, 'POST', {
-        action
+        action,
+        ...payload
       })
       await fetchFullProjectData()
-      toast.success('Thao tác thành công. Ứng viên đã được xử lý.')
+      toast.success('Đã cập nhật trạng thái ứng viên')
     } catch (error) {
-      console.error('Failed to handle apply click:', error)
-      toast.error(`Thao tác thất bại: ${error?.message || 'Đã xảy ra lỗi.'}`)
+      toast.error(`Thao tác thất bại: ${error?.message || 'Đã xảy ra lỗi'}`)
     }
   }
 
@@ -133,32 +126,49 @@ const JobDetail = () => {
     setIsOpen(false)
     const params = new URLSearchParams(location.search)
     params.delete('openApply')
-    navigate(`${location.pathname}?${params.toString()}`, { replace: true })
+    navigate(`${location.pathname}${params.toString() ? `?${params.toString()}` : ''}`, { replace: true })
+  }
+
+  const handleSearch = () => {
+    const params = new URLSearchParams()
+    if (searchQuery.trim()) params.set('q', searchQuery.trim())
+    if (province) params.set('province', province)
+    navigate(`${ROUTES.JOB_LIST}${params.toString() ? `?${params.toString()}` : ''}`)
   }
 
   if (!project || loading) {
     return (
       <>
-        <Banner />
-        <JobInfoSkeleton />
+        <Banner
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          province={province}
+          setProvince={setProvince}
+          onClick={handleSearch}
+        />
+        <div className="container-responsive py-10">
+          <div className="grid gap-8 lg:grid-cols-12 animate-pulse">
+            <div className="lg:col-span-8 space-y-6">
+              <div className="h-52 rounded-2xl bg-surface border border-line" />
+              <div className="h-80 rounded-2xl bg-surface border border-line" />
+            </div>
+            <div className="lg:col-span-4 space-y-6">
+              <div className="h-60 rounded-2xl bg-surface border border-line" />
+              <div className="h-48 rounded-2xl bg-surface border border-line" />
+            </div>
+          </div>
+        </div>
       </>
     )
   }
 
   const applicantStatus = statusMap[project._id]?.status
 
-  // Variants
-  const tabContentVariants = {
-    initial: { opacity: 0, x: 40 },
-    animate: { opacity: 1, x: 0 },
-    exit: { opacity: 0, x: -40 }
-  }
-
   const tabs = [
     { key: 'job', label: 'Tin tuyển dụng' },
-    { key: 'applicants', label: `Ứng viên đã ứng tuyển (${applicantDetails.length > 0 ? applicantsPagination.total : 0})` },
-    { key: 'accepted', label: `Ứng viên đã vào dự án (${acceptedDetails.length})` },
-    { key: 'invited', label: `Ứng viên được mời (${invitedDetails.length})` }
+    { key: 'applicants', label: `Ứng viên ứng tuyển (${applicantsPagination?.total ?? applicantDetails.length})` },
+    { key: 'accepted', label: `Đã tuyển (${acceptedDetails.length})` },
+    { key: 'invited', label: `Đã mời (${invitedDetails.length})` }
   ]
 
   return (
@@ -179,136 +189,96 @@ const JobDetail = () => {
           <CVPreviewModal cvId={previewId} onClose={() => setPreviewId(null)} />
         ))}
 
-      <ToastContainer position="top-right" autoClose={2000} />
-
       <Banner
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
-        onClick={() => navigate(`${ROUTES.JOB_LIST}?q=${searchQuery}`)}
+        province={province}
+        setProvince={setProvince}
+        onClick={handleSearch}
       />
 
-      <div className="w-full py-20">
-        <main className="container-responsive">
-          {/* Tabs */}
+      <section className="py-8 sm:py-12">
+        <div className="container-responsive">
           {isOwner && (
-            <div className="flex items-center justify-center gap-6 mb-10">
+            <div
+              role="tablist"
+              aria-label="Quản lý tin tuyển dụng"
+              className="mb-8 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-2 shadow-xs"
+            >
               {tabs.map((tab) => (
                 <button
                   key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.key}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`relative font-semibold text-[17px] pb-2 outline-none cursor-pointer transition-colors duration-300 ${activeTab === tab.key
-                    ? 'text-blue'
-                    : 'text-gray-500 hover:text-blue'}`}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
+                    activeTab === tab.key
+                      ? 'bg-brand text-white shadow-xs'
+                      : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                  }`}
                 >
                   {tab.label}
-                  {activeTab === tab.key && (
-                    <motion.span
-                      layoutId="tab-underline"
-                      className="absolute left-0 bottom-0 h-[2px] rounded-full w-full bg-blue"
-                      transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                    />
-                  )}
                 </button>
               ))}
             </div>
           )}
 
-          {/* Tab Content */}
-          <div className="relative min-h-[200px]">
-            <AnimatePresence mode="wait">
-              {activeTab === 'job' && (
-                <motion.div
-                  key="job"
-                  variants={tabContentVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  transition={{ duration: 0.3 }}
-                  className="w-full"
-                >
-                  <JobInfo
-                    project={project}
-                    isOwner={isOwner}
-                    applicantStatus={applicantStatus}
-                    setIsOpen={setIsOpen}
-                    isFavorited={isFavorited}
-                    handleFavorite={handleFavorite}
-                    id={id}
-                    toast={toast}
-                    fetchFullProjectData={fetchFullProjectData}
+          {activeTab === 'job' && (
+            <JobInfo
+              project={project}
+              isOwner={isOwner}
+              applicantStatus={applicantStatus}
+              setIsOpen={setIsOpen}
+              isFavorited={isFavorited}
+              handleFavorite={handleFavorite}
+              id={id}
+              toast={toast}
+              fetchFullProjectData={fetchFullProjectData}
+            />
+          )}
+
+          {activeTab === 'applicants' && isOwner && (
+            <div className="space-y-6">
+              <Applicants
+                applicantDetails={applicantDetails}
+                setPreviewId={setPreviewId}
+                setCvType={setCvType}
+                handleApplyClick={handleApplyClick}
+              />
+              {applicantsPagination && applicantDetails.length > 0 && applicantsPagination.totalPages > 1 && (
+                <div className="flex justify-center">
+                  <Pagination
+                    currentPage={applicantsPagination.page}
+                    totalPages={applicantsPagination.totalPages}
+                    onPageChange={setApplicantsPage}
                   />
-                </motion.div>
+                </div>
               )}
-              {activeTab === 'applicants' && isOwner && (
-                <motion.div
-                  key="applicants"
-                  variants={tabContentVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  transition={{ duration: 0.3 }}
-                  className="w-full"
-                >
-                  <Applicants
-                    applicantDetails={applicantDetails}
-                    setPreviewId={setPreviewId}
-                    setCvType={setCvType}
-                    handleApplyClick={handleApplyClick}
-                  />
-                  {/* Pagination controls */}
-                  {applicantsPagination && applicantDetails.length > 0 && applicantsPagination.totalPages > 1 && (
-                    <div className="flex justify-center gap-2 mt-6">
-                      <Pagination
-                        currentPage={applicantsPagination.page}
-                        totalPages={applicantsPagination.totalPages}
-                        onPageChange={setApplicantsPage}
-                      />
-                    </div>
-                  )}
-                </motion.div>
-              )}
-              {activeTab === 'accepted' && isOwner && (
-                <motion.div
-                  key="accepted"
-                  variants={tabContentVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  transition={{ duration: 0.3 }}
-                  className="w-full"
-                >
-                  <Accepted
-                    acceptedDetails={acceptedDetails}
-                    setPreviewId={setPreviewId}
-                    setCvType={setCvType}
-                  />
-                </motion.div>
-              )}
-              {activeTab === 'invited' && isOwner && (
-                <motion.div
-                  key="invited"
-                  variants={tabContentVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  transition={{ duration: 0.3 }}
-                  className="w-full"
-                >
-                  <Invited
-                    invitedDetails={invitedDetails}
-                    setInvitedDetails={setInvitedDetails}
-                    setPreviewId={setPreviewId}
-                    setCvType={setCvType}
-                    id={id}
-                    reload={fetchFullProjectData}
-                    toast={toast}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </main>
-      </div>
+            </div>
+          )}
+
+          {activeTab === 'accepted' && isOwner && (
+            <Accepted
+              acceptedDetails={acceptedDetails}
+              setPreviewId={setPreviewId}
+              setCvType={setCvType}
+            />
+          )}
+
+          {activeTab === 'invited' && isOwner && (
+            <Invited
+              invitedDetails={invitedDetails}
+              setInvitedDetails={setInvitedDetails}
+              setPreviewId={setPreviewId}
+              setCvType={setCvType}
+              id={id}
+              reload={fetchFullProjectData}
+              toast={toast}
+            />
+          )}
+        </div>
+      </section>
     </>
   )
 }

@@ -1,32 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./src/assets/HeaderLogo.svg" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/HeaderLogo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://connect.facebook.net https://accounts.google.com;">
-    <title>Jobiverse</title>
-    <script>
-      window.fbAsyncInit = function() {
-        FB.init({
-          appId      : '1206494790558399',
-          cookie     : true,
-          xfbml      : true,
-          version    : 'v17.0'
-        });
+    <meta
+      name="description"
+      content="Jobiverse — Nền tảng kết nối sinh viên, ứng viên và doanh nghiệp tuyển dụng dự án, thực tập và việc làm minh bạch tại Việt Nam."
+    />
+    <meta name="theme-color" content="#1D4ED8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com;"
+    />
+    <title>Jobiverse — Kết nối việc làm & dự án cho sinh viên và doanh nghiệp</title>
 
-        FB.AppEvents.logPageView();
+    <!-- Preconnect for typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      />
+    </noscript>
 
-      };
-
-      (function(d, s, id){
-        var js, fjs = d.getElementsByTagName(s)[0];
-        if (d.getElementById(id)) {return;}
-        js = d.createElement(s); js.id = id;
-        js.src = "https://connect.facebook.net/en_US/sdk.js";
-        fjs.parentNode.insertBefore(js, fjs);
-      }(document, 'script', 'facebook-jssdk'));
-    </script>
+    <!-- Preload LCP hero image -->
+    <link
+      rel="preload"
+      as="image"
+      href="/images/hero-1.webp"
+      imagesrcset="/images/hero-1-480.webp 480w, /images/hero-1.webp 960w"
+      imagesizes="(max-width: 1024px) 100vw, 52vw"
+      fetchpriority="high"
+      type="image/webp"
+    />
   </head>
   <body>
     <div id="root"></div>

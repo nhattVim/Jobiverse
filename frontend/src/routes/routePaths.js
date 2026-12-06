@@ -16,6 +16,7 @@ export const ROUTES = {
   // AUTH PATHS
   REGISTER: '/register',
   LOGIN: '/login',
+  FORGOT_PASSWORD: '/forgot-password',
   // INFO PATHS
   EMPLOYER_DETAIL: '/employer-detail/:id',
   EMPLOYER_PROFILE: '/employer-profile',
@@ -28,5 +29,14 @@ export const ROUTES = {
   // NOTIFICATION PATHS
   NOTIFY: '/notify',
   // JOB INVITES PATH
-  JOB_INVITES: '/job-invites'
+  JOB_INVITES: '/job-invites',
+  // ADMIN PATHS
+  ADMIN: '/admin',
+  ADMIN_ACCOUNTS: '/admin/accounts',
+  ADMIN_EMPLOYERS: '/admin/employers',
+  ADMIN_PROJECTS: '/admin/projects',
+  ADMIN_CATEGORIES: '/admin/categories',
+  ADMIN_REPORTS: '/admin/reports',
+  ADMIN_CONTACTS: '/admin/contacts',
+  ADMIN_NOTIFICATIONS: '/admin/notifications'
 }

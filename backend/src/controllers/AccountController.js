@@ -42,6 +42,7 @@ class AdminController {
       if (!account) return res.status(404).json({ message: 'Tài khoản không tồn tại' })
 
       let name = null
+      let verificationStatus = null
 
       if (account.role === 'student') {
         const student = await Student.findOne({ account: account._id })
@@ -49,10 +50,14 @@ class AdminController {
       } else if (account.role === 'employer') {
         const employer = await Employer.findOne({ account: account._id })
         name = employer?.companyName || null
+        verificationStatus = employer?.verificationStatus || 'pending'
+      } else if (account.role === 'admin') {
+        name = 'Quản trị viên'
       }
 
       const accountObj = account.toObject()
       accountObj.name = name
+      if (verificationStatus) accountObj.verificationStatus = verificationStatus
 
       res.json(accountObj)
     } catch (err) {

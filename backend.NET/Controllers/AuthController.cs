@@ -33,14 +33,12 @@ namespace api.Controllers
             public string role { get; set; } = null!;
             public string authProvider { get; set; } = null!;
             public string? ggToken { get; set; }
-            public string? fbToken { get; set; }
         }
 
         public record LoginDto(
             string? emailOrPhone,
             string? password,
             string? ggToken,
-            string? fbToken,
             string authProvider = "local"
         );
 
@@ -70,10 +68,6 @@ namespace api.Controllers
             {
                 return await HandleGoogleRegistration(req);
             }
-            else if (provider == "facebook")
-            {
-                return await HandleFacebookRegistration(req);
-            }
 
             return BadRequest(new { message = "Unsupported provider" });
         }
@@ -90,10 +84,6 @@ namespace api.Controllers
             else if (provider == "google")
             {
                 return await HandleGoogleLogin(req);
-            }
-            else if (provider == "facebook")
-            {
-                return await HandleFacebookLogin(req);
             }
 
             return BadRequest(new { message = "Unsupported provider" });
@@ -176,30 +166,6 @@ namespace api.Controllers
             return ReturnWithToken(account, "Register successful");
         }
 
-        private async Task<IActionResult> HandleFacebookRegistration(RegisterDto req)
-        {
-            if (string.IsNullOrWhiteSpace(req.fbToken))
-                return BadRequest(new { message = "Missing Facebook access token" });
-
-            var fbResponse = await _httpClient.GetStringAsync($"https://graph.facebook.com/me?fields=id,name,email,picture.width(200).height(200)&access_token={req.fbToken}");
-            var fbData = JsonSerializer.Deserialize<JsonElement>(fbResponse);
-
-            var email = fbData.GetProperty("email").GetString();
-            var avatarUrl = fbData.GetProperty("picture").GetProperty("data").GetProperty("url").GetString();
-
-            if (email == null) return BadRequest(new { message = "Facebook account must have an email" });
-
-            var existing = await _context.Accounts
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Email == email && u.Deleted == false);
-
-            if (existing != null) return Ok(new { message = "Account already exists" });
-
-            var account = await CreateAccountFromExternalProvider(email, avatarUrl, req.role, "facebook");
-
-            return ReturnWithToken(account, "Register successful");
-        }
-
         private async Task<IActionResult> HandleLocalLogin(LoginDto req)
         {
             if (string.IsNullOrWhiteSpace(req.emailOrPhone) || string.IsNullOrWhiteSpace(req.password))
@@ -242,28 +208,6 @@ namespace api.Controllers
             });
 
             var email = payload.Email;
-
-            var account = await _context.Accounts
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Email == email && u.Deleted == false);
-
-            if (account == null)
-                return Unauthorized(new { message = "Please register first" });
-
-            return ReturnWithToken(account, "Login successful");
-        }
-
-        private async Task<IActionResult> HandleFacebookLogin(LoginDto req)
-        {
-            if (string.IsNullOrWhiteSpace(req.fbToken))
-                return BadRequest(new { message = "Missing Facebook access token" });
-
-            var fbResponse = await _httpClient.GetStringAsync($"https://graph.facebook.com/me?fields=id,name,email,picture.width(200).height(200)&access_token={req.fbToken}");
-            var fbData = JsonSerializer.Deserialize<JsonElement>(fbResponse);
-
-            var email = fbData.GetProperty("email").GetString();
-
-            if (email == null) return BadRequest(new { message = "Facebook account must have an email" });
 
             var account = await _context.Accounts
                 .AsNoTracking()

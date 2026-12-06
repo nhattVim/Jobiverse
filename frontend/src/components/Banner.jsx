@@ -1,57 +1,79 @@
 import { MagnifyingGlassIcon, MapPinIcon } from '@heroicons/react/24/outline'
 import React from 'react'
 
-const Banner = ({ searchQuery, setSearchQuery, onClick }) => {
+const PROVINCES = [
+  'Hà Nội',
+  'Hồ Chí Minh',
+  'Đà Nẵng',
+  'Bình Định',
+  'Cần Thơ',
+  'Hải Phòng',
+  'Bình Dương',
+  'Đồng Nai'
+]
+
+const Banner = ({ searchQuery = '', setSearchQuery, province = '', setProvince, onClick }) => {
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    onClick?.()
+  }
+
   return (
-    <div className="container-responsive">
-      <div className="relative h-[240px] w-full">
-        <div className="absolute inset-0 w-full h-full">
-          <div className="flex flex-col items-center justify-center h-full gap-5 bg-gradient-blue-right px-25 rounded-medium">
-            <h5 className="text-[28px] font-semibold leading-[36.4px] text-white">
-              Tìm việc làm nhanh 24h, việc làm mới nhất trên toàn quốc.
-            </h5>
-            <div className="w-full grid grid-cols-[0.5fr_1fr_0.25fr] bg-white rounded-full font-medium p-2">
-              <div className="flex items-center justify-center p-5 ">
-                <MapPinIcon className="w-6 h-6 text-black-low" />
-                <select name="address" id="address" className="flex-1 bg-white focus:outline-none" defaultValue="">
-                  <option value="" disabled hidden>
-                    Địa điểm
-                  </option>
-                  <option value="hanoi">Hà Nội</option>
-                  <option value="hcm">Hồ Chí Minh</option>
-                  <option value="danang">Đà Nẵng</option>
+    <section className="w-full pt-6 pb-2">
+      <div className="container-responsive">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-blue-right px-5 py-8 sm:px-10 sm:py-11 shadow-lg">
+          <div className="relative z-10 mx-auto max-w-4xl text-center">
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-tight">
+              Tìm việc làm & dự án phù hợp trên toàn quốc
+            </h1>
+            <p className="mt-2.5 text-sm sm:text-base text-blue-100">
+              Lọc nhanh theo địa điểm, ngành học, kinh nghiệm và hình thức làm việc.
+            </p>
+
+            <form
+              onSubmit={handleSubmit}
+              className="mt-6 flex flex-col md:flex-row items-stretch gap-2 rounded-2xl bg-surface p-2 shadow-xl"
+            >
+              <div className="flex items-center gap-2 rounded-xl bg-canvas px-3.5 py-2.5 md:w-52 shrink-0">
+                <MapPinIcon className="h-5 w-5 text-brand shrink-0" aria-hidden="true" />
+                <label htmlFor="banner-province" className="sr-only">Địa điểm</label>
+                <select
+                  id="banner-province"
+                  value={province}
+                  onChange={(e) => setProvince?.(e.target.value)}
+                  className="w-full bg-transparent text-sm font-medium text-ink focus:outline-none cursor-pointer"
+                >
+                  <option value="">Tất cả địa điểm</option>
+                  {PROVINCES.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
                 </select>
               </div>
-              <div className="flex items-center justify-center gap-2 p-5 border-l border-l-gray-dark">
-                <MagnifyingGlassIcon className="w-6 h-6 text-black-low" />
+
+              <div className="flex flex-1 items-center gap-2.5 rounded-xl bg-canvas px-3.5 py-2.5">
+                <MagnifyingGlassIcon className="h-5 w-5 text-ink-subtle shrink-0" aria-hidden="true" />
+                <label htmlFor="banner-search" className="sr-only">Từ khóa tìm kiếm</label>
                 <input
-                  name="search"
-                  id="search"
-                  placeholder="Tìm kiếm việc làm"
-                  className="flex-1 border-none outline-none"
+                  id="banner-search"
+                  type="search"
+                  placeholder="Tìm theo vị trí, kỹ năng, tên doanh nghiệp..."
+                  className="w-full bg-transparent text-sm text-ink placeholder:text-ink-subtle focus:outline-none"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      onClick?.()
-                    }
-                  }}
+                  onChange={(e) => setSearchQuery?.(e.target.value)}
                 />
               </div>
-              <div className="flex justify-end pl-5 border-l border-l-gray-dark">
-                <button
-                  className="w-full bg-blue text-white rounded-full py-4 px-[30px] font-semibold hover:bg-blue-mid transition-all duration-300 ease-in-out cursor-pointer"
-                  onClick={() => onClick?.()}
-                >
-                  Tìm kiếm
-                </button>
-              </div>
-            </div>
+
+              <button
+                type="submit"
+                className="rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white hover:bg-brand-dark transition-colors cursor-pointer shrink-0"
+              >
+                Tìm kiếm
+              </button>
+            </form>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   )
 }
 

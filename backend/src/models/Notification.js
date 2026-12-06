@@ -10,6 +10,15 @@ const NotificationSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  type: {
+    type: String,
+    enum: ['info', 'application', 'invitation', 'system', 'moderation'],
+    default: 'info'
+  },
+  link: {
+    type: String,
+    default: ''
+  },
   isRead: {
     type: Boolean,
     default: false

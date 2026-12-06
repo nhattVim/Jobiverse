@@ -1,8 +1,7 @@
-import { useState, useEffect, useContext, useRef, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useContext, useRef, useCallback } from 'react'
+import { toast } from 'react-toastify'
 import Sidebar from '../components/Sidebar'
 import BannerText from '../components/BannerText'
-import { ToastContainer, toast } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
 import { UserContext } from '../contexts/UserContext'
 import apiFetch from '../services/api'
 import Note from '../components/Note'
@@ -15,186 +14,218 @@ const Security = () => {
   const [passLoading, setPassLoading] = useState(false)
   const [phoneLoading, setPhoneLoading] = useState(false)
 
-  const emailRef = useRef(user.email || '')
-  const phoneRef = useRef(user.phoneNumber || '')
-
+  const phoneRef = useRef(user?.phoneNumber || '')
   const [phone, setPhone] = useState(phoneRef.current)
   const [form, setForm] = useState({
-    email: emailRef.current,
+    email: user?.email || '',
     currentPassword: '',
     newPassword: '',
     confirmNewPassword: ''
   })
 
   useEffect(() => {
-    const fetchInitialData = async () => {
-      setLoading(true)
-      try {
-        const res = await apiFetch('/account/has-password')
-        setHasPassword(res?.hasPassword || false)
-      } catch (err) {
-        toast.error(`Lỗi tải dữ liệu bảo mật: ${err.message || ''}`)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchInitialData()
+    let ignore = false
+    apiFetch('/account/has-password')
+      .then((res) => {
+        if (!ignore) setHasPassword(Boolean(res?.hasPassword))
+      })
+      .catch((err) => {
+        if (!ignore) toast.error(`Lỗi tải dữ liệu bảo mật: ${err.message || ''}`)
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+    return () => { ignore = true }
   }, [])
 
   const handleChange = useCallback(({ target: { name, value } }) => {
-    setForm(prev => ({ ...prev, [name]: value }))
+    setForm((prev) => ({ ...prev, [name]: value }))
   }, [])
 
-  const validatePasswordForm = useCallback(() => {
-    const { currentPassword, newPassword, confirmNewPassword } = form
-    if (newPassword !== confirmNewPassword) {
-      toast.error('Mật khẩu mới không khớp')
-      return false
-    }
-    if (newPassword.length < 6) {
-      toast.error('Mật khẩu mới phải có ít nhất 6 ký tự')
-      return false
-    }
-    if (hasPassword && !currentPassword) {
-      toast.error('Vui lòng nhập mật khẩu hiện tại')
-      return false
-    }
-    return true
-  }, [form, hasPassword])
-
-  const handlePasswordSubmit = useCallback(async e => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault()
+    if (form.newPassword.length < 6) {
+      return toast.error('Mật khẩu mới phải có ít nhất 6 ký tự')
+    }
+    if (form.newPassword !== form.confirmNewPassword) {
+      return toast.error('Mật khẩu mới nhập lại không khớp')
+    }
+    if (hasPassword && !form.currentPassword) {
+      return toast.error('Vui lòng nhập mật khẩu hiện tại')
+    }
 
-    if (!validatePasswordForm()) return
     setPassLoading(true)
-
     try {
-      await apiFetch('/account/update-password', 'PUT', form)
+      await apiFetch('/account/update-password', 'PUT', {
+        currentPassword: form.currentPassword,
+        newPassword: form.newPassword
+      })
       toast.success(hasPassword ? 'Đổi mật khẩu thành công!' : 'Thiết lập mật khẩu thành công!')
-
-      const res = await apiFetch('/account/has-password')
-      setHasPassword(res?.hasPassword || false)
-
-      setForm(f => ({ ...f, currentPassword: '', newPassword: '', confirmNewPassword: '' }))
+      setHasPassword(true)
+      setForm((f) => ({ ...f, currentPassword: '', newPassword: '', confirmNewPassword: '' }))
     } catch (err) {
-      toast.error(`Thao tác thất bại: ${err.message || ''}`)
+      toast.error(err.message || 'Thao tác thất bại')
     } finally {
       setPassLoading(false)
     }
-  }, [form, hasPassword, validatePasswordForm])
+  }
 
-  const handlePhoneSubmit = useCallback(async e => {
+  const handlePhoneSubmit = async (e) => {
     e.preventDefault()
-    if (!/^\d{10,11}$/.test(phone)) {
-      toast.error('Số điện thoại không hợp lệ')
-      setPhone(phoneRef.current)
+    if (!/^\d{9,11}$/.test(phone.trim())) {
+      toast.error('Số điện thoại hợp lệ gồm 9–11 chữ số')
       return
     }
-
     setPhoneLoading(true)
     try {
-      await apiFetch('/account/update-phone', 'PUT', { phone })
+      await apiFetch('/account/update-phone', 'PUT', { phone: phone.trim() })
       toast.success('Cập nhật số điện thoại thành công!')
-      setUser(u => ({ ...u, phoneNumber: phone }))
-      phoneRef.current = phone
+      setUser((u) => ({ ...u, phoneNumber: phone.trim() }))
+      phoneRef.current = phone.trim()
     } catch (err) {
-      toast.error(`Cập nhật thất bại: ${err.message || ''}`)
-      setPhone(phoneRef.current)
+      toast.error(err.message || 'Cập nhật số điện thoại thất bại')
     } finally {
       setPhoneLoading(false)
     }
-  }, [phone, setUser])
-
-  const passwordFields = useMemo(() => [
-    { label: 'Email đăng nhập', name: 'email', type: 'email', readOnly: true, visible: true },
-    { label: 'Mật khẩu hiện tại', name: 'currentPassword', type: 'password', visible: hasPassword },
-    { label: 'Mật khẩu mới', name: 'newPassword', type: 'password', visible: true },
-    { label: 'Nhập lại mật khẩu mới', name: 'confirmNewPassword', type: 'password', visible: true }
-  ], [hasPassword])
+  }
 
   return (
-    <div className="min-h-screen">
-      <ToastContainer position="top-right" autoClose={3000} />
-      <BannerText title="Cài đặt bảo mật" caption="Thay đổi mật khẩu tài khoản của bạn tại đây." />
+    <div className="min-h-screen pb-16">
+      <BannerText
+        title="Cài đặt bảo mật"
+        caption="Cập nhật mật khẩu và số điện thoại liên kết để bảo vệ tài khoản Jobiverse của bạn."
+      />
 
-      <div className="flex items-start gap-16 px-6 py-20 mx-auto max-w-7xl">
-        <aside className="flex-shrink-0 w-1/4"><Sidebar /></aside>
+      <div className="container-responsive py-8 sm:py-12">
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+          <aside className="lg:col-span-3">
+            <Sidebar />
+          </aside>
 
-        {loading ? (
-          <div className="flex items-center justify-center w-full h-60">
-            <p className="text-lg text-gray-500">Đang tải dữ liệu bảo mật...</p>
+          <div className="lg:col-span-9 space-y-6">
+            {loading ? (
+              <div className="h-64 rounded-3xl border border-line bg-surface animate-pulse" />
+            ) : (
+              <>
+                <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 shadow-xs">
+                  <h2 className="font-display text-xl font-bold text-ink mb-5">
+                    {hasPassword ? 'Thay đổi mật khẩu' : 'Thiết lập mật khẩu'}
+                  </h2>
+
+                  <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-xl">
+                    <div>
+                      <label htmlFor="sec-email" className="mb-1.5 block text-sm font-semibold text-ink">
+                        Email đăng nhập
+                      </label>
+                      <input
+                        id="sec-email"
+                        type="email"
+                        value={form.email}
+                        readOnly
+                        className="input-field w-full bg-surface-muted text-ink-muted cursor-not-allowed"
+                      />
+                    </div>
+
+                    {hasPassword && (
+                      <div>
+                        <label htmlFor="currentPassword" className="mb-1.5 block text-sm font-semibold text-ink">
+                          Mật khẩu hiện tại
+                        </label>
+                        <input
+                          id="currentPassword"
+                          name="currentPassword"
+                          type="password"
+                          required
+                          value={form.currentPassword}
+                          onChange={handleChange}
+                          placeholder="Nhập mật khẩu hiện tại"
+                          className="input-field input-field-focus w-full"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label htmlFor="newPassword" className="mb-1.5 block text-sm font-semibold text-ink">
+                        Mật khẩu mới
+                      </label>
+                      <input
+                        id="newPassword"
+                        name="newPassword"
+                        type="password"
+                        required
+                        minLength={6}
+                        value={form.newPassword}
+                        onChange={handleChange}
+                        placeholder="Tối thiểu 6 ký tự"
+                        className="input-field input-field-focus w-full"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="confirmNewPassword" className="mb-1.5 block text-sm font-semibold text-ink">
+                        Nhập lại mật khẩu mới
+                      </label>
+                      <input
+                        id="confirmNewPassword"
+                        name="confirmNewPassword"
+                        type="password"
+                        required
+                        value={form.confirmNewPassword}
+                        onChange={handleChange}
+                        placeholder="Nhập lại mật khẩu mới"
+                        className="input-field input-field-focus w-full"
+                      />
+                    </div>
+
+                    {!hasPassword && (
+                      <Note content="Tài khoản đăng nhập bằng Google chưa có mật khẩu. Bạn có thể thiết lập mật khẩu để đăng nhập trực tiếp bằng email." />
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={passLoading}
+                      className="rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {passLoading ? 'Đang lưu...' : 'Lưu mật khẩu'}
+                    </button>
+                  </form>
+                </section>
+
+                <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 shadow-xs">
+                  <h2 className="font-display text-xl font-bold text-ink mb-5">
+                    {phoneRef.current ? 'Cập nhật số điện thoại' : 'Thêm số điện thoại'}
+                  </h2>
+
+                  <form onSubmit={handlePhoneSubmit} className="space-y-4 max-w-xl">
+                    <div>
+                      <label htmlFor="sec-phone" className="mb-1.5 block text-sm font-semibold text-ink">
+                        Số điện thoại
+                      </label>
+                      <input
+                        id="sec-phone"
+                        name="phone"
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="0912345678"
+                        className="input-field input-field-focus w-full"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={phoneLoading}
+                      className="rounded-xl bg-ink px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {phoneLoading ? 'Đang cập nhật...' : 'Cập nhật số điện thoại'}
+                    </button>
+                  </form>
+                </section>
+              </>
+            )}
           </div>
-        ) : (
-          <section className="w-full p-10 border border-gray-200 shadow-md bg-white-low rounded-medium">
-            <h2 className="mb-6 text-lg font-semibold">
-              {hasPassword ? 'Thay đổi mật khẩu' : 'Thiết lập mật khẩu'}
-            </h2>
-
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              {passwordFields.filter(f => f.visible).map(({ name, label, type, readOnly }) => (
-                <div key={name} className="flex items-center gap-6">
-                  <label htmlFor={name} className="w-1/4 font-medium text-right">{label}</label>
-                  <input
-                    id={name} name={name} type={type}
-                    value={form[name]}
-                    onChange={handleChange}
-                    readOnly={readOnly}
-                    required={!readOnly}
-                    placeholder={readOnly ? undefined : 'Nhập mật khẩu'}
-                    className={`w-full border border-gray-200 px-4 py-2 rounded-md
-                      ${readOnly ? 'bg-gray-300 text-gray-800 cursor-not-allowed' : 'bg-white'}`}
-                  />
-                </div>
-              ))}
-
-              {!hasPassword && (
-                <div className="flex justify-start pl-[calc(25%-1.5rem)] mt-6">
-                  <Note content="Chưa có mật khẩu? Bạn có thể thiết lập mật khẩu mới để bảo vệ tài khoản của mình." />
-                </div>
-              )}
-
-              <div className="flex justify-start pl-[calc(25%-1.5rem)] mt-6">
-                <button type="submit" disabled={passLoading}
-                  className="px-5 py-2 text-white bg-green-600 rounded hover:bg-green-700 disabled:opacity-50">
-                  {passLoading ? 'Đang lưu...' : 'Lưu'}
-                </button>
-              </div>
-            </form>
-
-            <hr className="my-10" />
-
-            <h2 className="mb-6 text-lg font-semibold">
-              {phoneRef.current ? 'Cập nhật số điện thoại' : 'Thêm số điện thoại'}
-            </h2>
-
-            <form onSubmit={handlePhoneSubmit} className="space-y-4">
-              <div className="flex items-center gap-6">
-                <label htmlFor="phone" className="w-1/4 font-medium text-right">Số điện thoại</label>
-                <input
-                  id="phone" name="phone" type="tel"
-                  value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                  placeholder="Nhập số điện thoại mới"
-                  required
-                  className="w-full px-4 py-2 bg-white border border-gray-200 rounded-md"
-                />
-              </div>
-
-              {!phoneRef.current && (
-                <div className="flex justify-start pl-[calc(25%-1.5rem)] mt-6">
-                  <Note content="Chưa có số điện thoại? Bạn có thể thiết lập số điện thoại để bảo vệ tài khoản của mình." />
-                </div>
-              )}
-
-              <div className="flex justify-start pl-[calc(25%-1.5rem)] mt-6">
-                <button type="submit" disabled={phoneLoading}
-                  className="px-5 py-2 text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50">
-                  {phoneLoading ? 'Đang lưu...' : 'Cập nhật'}
-                </button>
-              </div>
-            </form>
-          </section>
-        )}
+        </div>
       </div>
     </div>
   )

@@ -104,18 +104,8 @@ builder.Services.AddAuthentication(options =>
 })
 .AddGoogle(options =>
 {
-    options.ClientId = "635002964281-ot6df7tfd9c9uut42a2s39oaq31u5q5j.apps.googleusercontent.com";
-    options.ClientSecret = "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";
-})
-.AddFacebook(options =>
-{
-    options.AppId = "1206494790558399";
-    options.AppSecret = "e34a93b706235678678c627d27eeb17d";
-    options.Events.OnCreatingTicket = ctx =>
-    {
-        // Lấy thông tin user từ Facebook, xử lý tương tự
-        return Task.CompletedTask;
-    };
+    options.ClientId = builder.Configuration["Authentication:Google:ClientId"] ?? "";
+    options.ClientSecret = builder.Configuration["Authentication:Google:ClientSecret"] ?? "";
 });
 
 var app = builder.Build();

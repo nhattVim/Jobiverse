@@ -12,7 +12,25 @@ const logger = require('morgan')
 db.connect()
 
 // Middlewares
-app.use(cors({ origin: process.env.FE_URL, credentials: true }))
+const allowedOrigins = new Set(
+  [
+    process.env.FE_URL,
+    process.env.FE_URL?.replace(/^https:/, 'http:'),
+    'http://localhost:5173',
+    'https://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+    'http://127.0.0.1:4173'
+  ].filter(Boolean)
+)
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true)
+    return callback(new Error('Not allowed by CORS'))
+  },
+  credentials: true
+}))
 app.use(logger('dev'))
 app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ extended: true, limit: '10mb' }))

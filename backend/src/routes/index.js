@@ -9,9 +9,13 @@ const favoriteRouter = require('./favorite')
 const majorsRouter = require('./majors')
 const specsRouter = require('./specialization')
 const openapiRouter = require('./openapi')
+const adminRouter = require('./admin')
+const communityRouter = require('./community')
 
 function route(app) {
   app.use('/', authRouter)
+  app.use('/', communityRouter)
+  app.use('/admin', adminRouter)
   app.use('/account', accountRouter)
   app.use('/students', studentsRouter)
   app.use('/cv', CVRouter)

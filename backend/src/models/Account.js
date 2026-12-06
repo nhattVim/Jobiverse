@@ -9,7 +9,7 @@ const AccountSchema = new mongoose.Schema({
   },
   authProvider: {
     type: String,
-    enum: ['local', 'google', 'facebook'],
+    enum: ['local', 'google'],
     required: true
   },
   email: {
@@ -29,9 +29,21 @@ const AccountSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  lockReason: {
+    type: String,
+    default: ''
+  },
   profile: {
     type: Boolean,
     default: false
+  },
+  resetPasswordCode: {
+    type: String,
+    default: null
+  },
+  resetPasswordExpires: {
+    type: Date,
+    default: null
   }
 }, { timestamps: true })
 
@@ -51,10 +63,12 @@ AccountSchema.pre('save', async function (next) {
   next()
 })
 
-// Hide password field when converting to JSON
-AccountSchema.method.toJSON = function () {
+// Hide sensitive fields when converting to JSON
+AccountSchema.methods.toJSON = function () {
   const obj = this.toObject()
   delete obj.password
+  delete obj.resetPasswordCode
+  delete obj.resetPasswordExpires
   return obj
 }
 

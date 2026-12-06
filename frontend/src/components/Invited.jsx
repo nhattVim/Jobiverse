@@ -1,119 +1,119 @@
-import emptyFolder from '../assets/empty-folder.png'
+import React, { useState } from 'react'
+import { DocumentTextIcon } from '@heroicons/react/24/outline'
 import apiFetch from '../services/api'
-import { formatDateTime } from '../utils/dateTimeUtils'
+import { resolveAvatarSrc } from '../utils/avatarUtils'
+import { APPLICATION_STATUS_META, badgeClasses } from '../utils/formatters'
 
-const Invited = ({ invitedDetails, setInvitedDetails, setPreviewId, setCvType, id, reload, toast }) => {
-  const handleInvite = async (studentId) => {
-    try {
-      await apiFetch(`/projects/${id}/invite/${studentId}`, 'POST')
-      const updatedInvited = invitedDetails.map(item => {
-        if (item.student._id === studentId) {
-          return { ...item, status: 'invited' }
-        }
-        return item
-      })
-      setInvitedDetails(updatedInvited)
-      toast.success('Gửi lời mời thành công')
-    } catch (error) {
-      toast.error('Gửi lời mời thất bại: ' + error.message)
-    }
-  }
-  const handleDeleteInvited = async (studentId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn huỷ mời ứng viên này?'))
-      return
+const Invited = ({ invitedDetails = [], setInvitedDetails, setPreviewId, setCvType, id, reload, toast }) => {
+  const [busyId, setBusyId] = useState(null)
 
+  const handleCancelInvite = async (studentId) => {
+    setBusyId(studentId)
     try {
       await apiFetch(`/projects/invited/${id}/${studentId}`, 'DELETE')
-      const updatedInvited = invitedDetails.filter(item => item.student._id !== studentId)
-      setInvitedDetails(updatedInvited)
-      reload()
+      setInvitedDetails((prev) => prev.filter((item) => item.student?._id !== studentId))
+      toast?.success('Đã huỷ lời mời ứng viên')
     } catch (err) {
-      console.log('Cannot delete applied job', err.message)
+      toast?.error(err.message || 'Không thể huỷ lời mời')
+    } finally {
+      setBusyId(null)
     }
   }
 
-  const checkStatus = invitedDetails.every(item => item.status === 'invited')
+  const handleReinvite = async (studentId) => {
+    setBusyId(studentId)
+    try {
+      await apiFetch(`/projects/${id}/invite/${studentId}`, 'POST')
+      toast?.success('Đã gửi lại lời mời tham gia dự án')
+      reload?.()
+    } catch (err) {
+      toast?.error(err.message || 'Không thể mời lại ứng viên')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  if (!invitedDetails.length) {
+    return (
+      <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-16 text-center">
+        <p className="font-display text-lg font-bold text-ink">Chưa có ứng viên nào được mời</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          Bạn có thể mời các sinh viên phù hợp ở mục &ldquo;Ứng viên phù hợp được đề xuất&rdquo; trong tab Tin tuyển dụng.
+        </p>
+      </div>
+    )
+  }
 
   return (
-    <div className="flex flex-col gap-4 rounded-medium p-10 bg-white-bright">
-      {invitedDetails.length > 0 && (
-        <div className="flex items-center justify-between px-5">
-          <span className='text-gray-500 w-1/5'>Họ và tên</span>
-          <span className='text-gray-500 w-1/6'>Email</span>
-          <span className='text-gray-500 w-[15%]'>Ngày mời</span>
-          <span className='text-gray-500 w-1/6'>Trạng thái</span>
-          <span className='text-gray-500 w-[15%]'>CV ứng tuyển</span>
-          <span className='text-gray-500 w-[12%]'>Hành động</span>
-        </div>
-      )}
-      {invitedDetails.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 h-[400px]">
-          <img className='w-1/5' src={emptyFolder} alt="emptyFolder" />
-          <p className="text-gray-500 font-semibold">Bạn chưa mời ai vào dự án.</p>
-        </div>
-      ) : (
-        invitedDetails.map((s, index) => (
-          <div key={index} className="flex items-center justify-between p-5 border border-white-mid rounded-small hover:shadow">
-            <div className="flex items-center gap-4 w-1/5">
+    <div className="space-y-4">
+      {invitedDetails.map((item) => {
+        const student = item.student
+        if (!student) return null
+        const isPendingInvite = item.status === 'invited'
+        const statusMeta = APPLICATION_STATUS_META[item.status] || APPLICATION_STATUS_META.invited
+
+        return (
+          <div
+            key={student._id}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-5 shadow-xs"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
               <img
-                src={`data:image/png;base64,${s.student.account?.avatar?.data || s.student.account?.avatar}`}
-                alt={s.student.name}
-                className="object-cover w-10 h-10 rounded-full"
+                src={resolveAvatarSrc(student.account?.avatar)}
+                onError={(e) => { e.currentTarget.src = '/default-avatar.png' }}
+                alt={student.name}
+                width={48}
+                height={48}
+                className="h-12 w-12 shrink-0 rounded-xl border border-line bg-canvas object-cover"
               />
-              <div>
-                <h4
-                  className="text-lg font-semibold"
-                >
-                  {s.student.name}
-                </h4>
-                <p className="text-sm text-gray-500">
-                  {s.student.mssv}
-                </p>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-display text-base font-bold text-ink truncate">{student.name}</p>
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeClasses(statusMeta.tone)}`}>
+                    {statusMeta.label}
+                  </span>
+                </div>
+                <p className="text-xs text-ink-muted truncate">{student.university}</p>
+                <p className="text-xs text-ink-subtle truncate">{student.account?.email}</p>
               </div>
             </div>
 
-            <span className="text-sm text-gray-500 w-1/6">{s.student.account?.email}</span>
-            <span className="text-sm text-gray-500 w-[15%]">{formatDateTime(s.appliedAt)}</span>
-            <span className="text-sm font-semibold w-1/6">
-              {checkStatus ? (
-                <div className="inline-flex items-center gap-2 border text-yellow-500 border-yellow-500 px-2 py-1 rounded-full bg-yellow-50">
-                  <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-                  Chờ chấp nhận
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-2 border text-red-500 border-red-500 px-2 py-1 rounded-full bg-red-50">
-                  <div className="w-2 h-2 rounded-full bg-red-500"></div>
-                  Bị từ chối
-                </div>
-              )}
-            </span>
-            <span className="text-sm text-blue w-[15%] font-semibold underline cursor-pointer"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewId(item.cv)
+                  setCvType(item.cvType || 'CV')
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-canvas px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+              >
+                <DocumentTextIcon className="h-4 w-4 text-brand" aria-hidden="true" />
+                Xem CV
+              </button>
 
-              onClick={() => {
-                setPreviewId(s.cv)
-                setCvType(s.cvType)
-              }}
-            >Xem CV</span>
-
-            <div className="w-[12%] space-x-2">
-              {!checkStatus && (
+              {isPendingInvite ? (
                 <button
-                  className="text-sm px-4 py-2 text-white bg-blue rounded-full cursor-pointer hover:bg-blue-700 outline-none"
-                  onClick={() => handleInvite(s.student._id)}
+                  type="button"
+                  disabled={busyId === student._id}
+                  onClick={() => handleCancelInvite(student._id)}
+                  className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
+                >
+                  Huỷ lời mời
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyId === student._id}
+                  onClick={() => handleReinvite(student._id)}
+                  className="rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-dark cursor-pointer disabled:opacity-50"
                 >
                   Mời lại
                 </button>
               )}
-              <button
-                className="text-sm px-4 py-2 text-white bg-red rounded-full cursor-pointer hover:bg-red-700 outline-none"
-                onClick={() => handleDeleteInvited(s.student._id)}
-              >
-                  Huỷ
-              </button>
             </div>
           </div>
-        ))
-      )}
+        )
+      })}
     </div>
   )
 }

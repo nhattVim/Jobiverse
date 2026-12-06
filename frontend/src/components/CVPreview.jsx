@@ -101,7 +101,36 @@ export default function CVPreview({ cvData, id }) {
           </p>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-4 space-y-4">
+          {cvData.summary && (
+            <div className="px-2">
+              <h2 className="border-b border-gray-400 pb-1 text-base font-bold uppercase tracking-wide text-gray-800">
+                Mục tiêu nghề nghiệp
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-gray-700 whitespace-pre-line">
+                {cvData.summary}
+              </p>
+            </div>
+          )}
+
+          {Array.isArray(cvData.skills) && cvData.skills.filter(Boolean).length > 0 && (
+            <div className="px-2">
+              <h2 className="border-b border-gray-400 pb-1 text-base font-bold uppercase tracking-wide text-gray-800">
+                Kỹ năng
+              </h2>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {cvData.skills.filter(Boolean).map((skill, idx) => (
+                  <span
+                    key={idx}
+                    className="rounded bg-gray-100 border border-gray-300 px-2.5 py-0.5 text-xs font-medium text-gray-800"
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {Object.entries(sectionFields).map(([key, section]) => (
             <CVPreviewSection key={key} section={section} data={cvData[key]} />
           ))}

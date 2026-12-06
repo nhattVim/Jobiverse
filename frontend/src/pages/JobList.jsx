@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react'
 import Banner from '../components/Banner'
-import { CheckIcon, FunnelIcon } from '@heroicons/react/24/solid'
+import {
+  FunnelIcon,
+  XMarkIcon,
+  AdjustmentsHorizontalIcon,
+  BriefcaseIcon
+} from '@heroicons/react/24/outline'
 import JobListItem from '../components/JobListItem'
 import apiFetch from '../services/api'
 import { ApplicationStatusContext } from '../contexts/ApplicationStatusContext'
 import { useSearchParams } from 'react-router-dom'
-import JobListSkeleton from '../shared/loading/JobListSkeleton'
 
-const expItem = [
+const EXP_ITEMS = [
   { id: 0, name: 'Không yêu cầu' },
   { id: 1, name: '1 năm' },
   { id: 2, name: '2 năm' },
@@ -17,9 +21,17 @@ const expItem = [
   { id: 6, name: 'Trên 5 năm' }
 ]
 
-const jobTypeItem = [
-  { id: 1, name: 'Online' },
-  { id: 2, name: 'Offline' }
+const WORK_TYPES = [
+  { id: 1, key: 'online', name: 'Online' },
+  { id: 2, key: 'offline', name: 'Offline' }
+]
+
+const SALARY_RANGES = [
+  { id: 'all', label: 'Tất cả mức lương', min: '', max: '' },
+  { id: 'under5', label: 'Dưới 5 triệu', min: '', max: '5000000' },
+  { id: '5to10', label: '5 – 10 triệu', min: '5000000', max: '10000000' },
+  { id: '10to20', label: '10 – 20 triệu', min: '10000000', max: '20000000' },
+  { id: 'over20', label: 'Trên 20 triệu', min: '20000000', max: '' }
 ]
 
 const PAGE_LIMIT = 10
@@ -28,131 +40,137 @@ const JobList = () => {
   const [searchParams] = useSearchParams()
   const { fetchAppliedStatus } = useContext(ApplicationStatusContext)
 
-  // Data states
   const [jobs, setJobs] = useState([])
+  const [totalJobs, setTotalJobs] = useState(0)
   const [majors, setMajors] = useState([])
   const [specs, setSpecs] = useState([])
 
-  // Filter states
-  const [selectedMajors, setSelectedMajors] = useState([])
+  // Filters
+  const [selectedMajors, setSelectedMajors] = useState(
+    searchParams.get('majors') ? searchParams.get('majors').split(',').filter(Boolean) : []
+  )
   const [selectedSpecs, setSelectedSpecs] = useState([])
   const [selectedExps, setSelectedExps] = useState([])
+  const [salaryRange, setSalaryRange] = useState('all')
   const [sortOption, setSortOption] = useState('default')
-
-  const [searchQuery, setSearchQuery] = useState(!searchParams.get('q') ? '' : searchParams.get('q'))
+  const [searchBy, setSearchBy] = useState('both')
+  const [province, setProvince] = useState(searchParams.get('province') || '')
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') || '')
+  const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') || '')
   const [selectedTypes, setSelectedTypes] = useState(
-    !searchParams.get('workTypes')
-      ? [] : searchParams.get('workTypes').split(',').map((id) => parseInt(id, 10))
+    searchParams.get('workTypes')
+      ? searchParams.get('workTypes').split(',').map((id) => parseInt(id, 10)).filter(Boolean)
+      : []
   )
 
   // UI states
   const [showAllMajors, setShowAllMajors] = useState(false)
   const [showAllSpecs, setShowAllSpecs] = useState(false)
-  const [showAllExps, setShowAllExps] = useState(false)
-  const [showAllTypes, setShowAllTypes] = useState(false)
-  const [loading, setLoading] = useState(false)
-  // Pagination states
+  const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [hasNextPage, setHasNextPage] = useState(true)
   const [isFetchingMore, setIsFetchingMore] = useState(false)
-  const observer = useRef()
-  const jobListRef = useRef(null)
 
-  const fetchInitialData = async () => {
-    const [majors, specs] = await Promise.all([
-      apiFetch('/majors'),
-      apiFetch('/specs')
-    ])
-    setMajors(majors)
-    setSpecs(specs)
-  }
+  const observer = useRef(null)
+  const mobileFilterDialog = useRef(null)
+
+  // Debounce search input (350ms) so typing never causes INP jank or request storms
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchInput.trim()), 350)
+    return () => clearTimeout(t)
+  }, [searchInput])
 
   useEffect(() => {
-    fetchInitialData()
-  }, [])
+    let ignore = false
+    Promise.all([
+      apiFetch('/majors').catch(() => []),
+      apiFetch('/specs').catch(() => [])
+    ]).then(([majorsData, specsData]) => {
+      if (ignore) return
+      setMajors(Array.isArray(majorsData) ? majorsData : [])
+      setSpecs(Array.isArray(specsData) ? specsData : [])
+    })
+    fetchAppliedStatus()
+    return () => { ignore = true }
+  }, [fetchAppliedStatus])
 
-  // Reset page & jobs when filter/search changes
+  // Reset pagination when any filter changes
   useEffect(() => {
     setPage(1)
-    setJobs([])
     setHasNextPage(true)
-    if (jobListRef.current && ([selectedMajors, selectedSpecs, selectedExps, selectedTypes].some(arr => arr.length > 0))) {
-      const top = jobListRef.current.getBoundingClientRect().top + window.pageYOffset - 100
-      window.scrollTo({ top, behavior: 'smooth' })
-    }
-  }, [selectedMajors, selectedSpecs, selectedExps, selectedTypes, sortOption, searchQuery])
+  }, [selectedMajors, selectedSpecs, selectedExps, selectedTypes, salaryRange, sortOption, searchBy, province, debouncedQuery])
 
-  // Build query string
   const buildQuery = useCallback(() => {
     const params = new URLSearchParams()
-    if (selectedMajors.length) params.append('major', selectedMajors.join(','))
-    if (selectedSpecs.length) params.append('spec', selectedSpecs.join(','))
-    if (selectedExps.length) params.append('expRequired', selectedExps.join(','))
-    if (searchQuery) params.append('search', searchQuery)
+    if (selectedMajors.length) params.set('major', selectedMajors.join(','))
+    if (selectedSpecs.length) params.set('spec', selectedSpecs.join(','))
+    if (selectedExps.length) params.set('expRequired', selectedExps.join(','))
+    if (debouncedQuery) params.set('search', debouncedQuery)
+    if (searchBy !== 'both') params.set('searchBy', searchBy)
+    if (province) params.set('province', province)
     if (selectedTypes.length) {
-      const typeNames = selectedTypes.map((id) => jobTypeItem.find((t) => t.id === id)?.name).map(name => name.toLowerCase())
-      params.append('workTypes', typeNames.join(','))
+      const keys = selectedTypes
+        .map((id) => WORK_TYPES.find((t) => t.id === id)?.key)
+        .filter(Boolean)
+      if (keys.length) params.set('workTypes', keys.join(','))
     }
-    if (sortOption !== 'default') params.append('sortBy', sortOption)
-    params.append('page', page)
-    params.append('limit', PAGE_LIMIT)
+    const rangeObj = SALARY_RANGES.find((r) => r.id === salaryRange)
+    if (rangeObj?.min) params.set('minSalary', rangeObj.min)
+    if (rangeObj?.max) params.set('maxSalary', rangeObj.max)
+    if (sortOption !== 'default') params.set('sortBy', sortOption)
+    params.set('page', String(page))
+    params.set('limit', String(PAGE_LIMIT))
     return params.toString()
-  }, [selectedMajors, selectedSpecs, selectedExps, selectedTypes, sortOption, searchQuery, page])
+  }, [selectedMajors, selectedSpecs, selectedExps, debouncedQuery, searchBy, province, selectedTypes, salaryRange, sortOption, page])
 
-  // Fetch jobs when page or filter changes
   useEffect(() => {
     let ignore = false
     const fetchJobs = async () => {
-      if (page === 1) {
-        setLoading(true)
-        setJobs(null)
-      } else setIsFetchingMore(true)
+      if (page === 1) setLoading(true)
+      else setIsFetchingMore(true)
+
       try {
-        const query = buildQuery()
-        const res = await apiFetch(`/projects?${query}`)
-        // Nếu backend trả về { data, pagination }
-        const data = res.data || res
-        const pagination = res.pagination || {}
+        const res = await apiFetch(`/projects?${buildQuery()}`)
+        const data = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+        const pagination = res?.pagination || {}
         if (!ignore) {
-          if (page === 1) setJobs(data)
-          else setJobs(prev => [...(prev || []), ...data])
-          setHasNextPage(pagination.hasNextPage !== undefined ? pagination.hasNextPage : (data.length === PAGE_LIMIT))
+          setJobs((prev) => (page === 1 ? data : [...prev, ...data]))
+          setTotalJobs(pagination.total ?? data.length)
+          setHasNextPage(
+            pagination.hasNextPage !== undefined ? pagination.hasNextPage : data.length === PAGE_LIMIT
+          )
         }
-      } catch (error) {
-        if (!ignore) setHasNextPage(false)
-        console.error('Error fetching jobs:', error)
+      } catch {
+        if (!ignore) {
+          if (page === 1) setJobs([])
+          setHasNextPage(false)
+        }
       } finally {
-        if (page === 1) setLoading(false)
-        else setIsFetchingMore(false)
+        if (!ignore) {
+          setLoading(false)
+          setIsFetchingMore(false)
+        }
       }
     }
-    fetchAppliedStatus()
+
     fetchJobs()
     return () => { ignore = true }
-  }, [page, buildQuery, fetchAppliedStatus])
+  }, [page, buildQuery])
 
-  // Infinite scroll handler
-  const lastJobRef = useCallback(node => {
-    if (loading || isFetchingMore || !hasNextPage) return
-    if (observer.current) observer.current.disconnect()
+  const lastJobRef = useCallback(
+    (node) => {
+      if (loading || isFetchingMore || !hasNextPage) return
+      if (observer.current) observer.current.disconnect()
+      observer.current = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting) setPage((prev) => prev + 1)
+      })
+      if (node) observer.current.observe(node)
+    },
+    [loading, isFetchingMore, hasNextPage]
+  )
 
-    observer.current = new window.IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          setPage((prev) => prev + 1)
-        }
-      }
-    )
-    if (node) observer.current.observe(node)
-
-  }, [loading, isFetchingMore, hasNextPage])
-
-  const handleCheckboxChange = (value, selected, setSelected) => {
-    setSelected(
-      selected.includes(value)
-        ? selected.filter((item) => item !== value)
-        : [...selected, value]
-    )
+  const toggleItem = (val, list, setter) => {
+    setter(list.includes(val) ? list.filter((i) => i !== val) : [...list, val])
   }
 
   const clearAllFilters = () => {
@@ -160,165 +178,336 @@ const JobList = () => {
     setSelectedSpecs([])
     setSelectedExps([])
     setSelectedTypes([])
-    setSearchQuery('')
+    setSalaryRange('all')
+    setProvince('')
+    setSearchInput('')
+    setDebouncedQuery('')
+    setSearchBy('both')
     setSortOption('default')
-    setPage(1)
-    setJobs([])
-    setHasNextPage(true)
   }
 
-  const renderCheckboxList = (items, selected, setSelected, showAll, setShowAll, label, limit = 3) => {
-    const visibleItems = showAll ? items : items.slice(0, limit)
-    const getId = (item) => item._id ?? item.id
+  const activeFilterCount =
+    selectedMajors.length +
+    selectedSpecs.length +
+    selectedExps.length +
+    selectedTypes.length +
+    (salaryRange !== 'all' ? 1 : 0) +
+    (province ? 1 : 0)
 
-    return (
-      <div className="">
-        <p className="mb-2 text-sm font-semibold">{label}</p>
-        <div className={`${limit != 3 ? 'grid grid-cols-2' : 'flex flex-col'} gap-2 px-2`}>
-          {visibleItems.map((item) => {
-            const id = getId(item)
-            return (
-              <label key={id} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(id)}
-                  onChange={() => handleCheckboxChange(id, selected, setSelected)}
-                  className="w-4 h-4"
-                />
-                <span className="text-sm text-black-low">{item.name}</span>
-              </label>
-            )
-          })}
-          {items.length > limit && limit === 3 && (
-            <button onClick={() => setShowAll(!showAll)} className="mt-1 text-sm text-blue-500">
-              {showAll ? 'Thu gọn' : 'Xem thêm'}
-            </button>
-          )}
+  const renderFilterGroups = () => (
+    <div className="space-y-6">
+      {/* Work Type */}
+      <div>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle mb-2.5">
+          Hình thức làm việc
+        </h3>
+        <div className="grid grid-cols-2 gap-2">
+          {WORK_TYPES.map((t) => (
+            <label
+              key={t.id}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium cursor-pointer transition-colors ${
+                selectedTypes.includes(t.id)
+                  ? 'border-brand bg-brand-soft text-brand'
+                  : 'border-line bg-canvas text-ink-muted hover:border-brand/40'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={selectedTypes.includes(t.id)}
+                onChange={() => toggleItem(t.id, selectedTypes, setSelectedTypes)}
+                className="h-4 w-4 accent-brand"
+              />
+              <span>{t.name}</span>
+            </label>
+          ))}
         </div>
       </div>
-    )
-  }
+
+      {/* Salary */}
+      <div>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle mb-2.5">
+          Mức thu nhập
+        </h3>
+        <div className="space-y-1.5">
+          {SALARY_RANGES.map((r) => (
+            <label key={r.id} className="flex items-center gap-2.5 py-1 text-sm text-ink-muted cursor-pointer hover:text-ink">
+              <input
+                type="radio"
+                name="salary-range"
+                checked={salaryRange === r.id}
+                onChange={() => setSalaryRange(r.id)}
+                className="h-4 w-4 accent-brand"
+              />
+              <span>{r.label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Majors */}
+      {majors.length > 0 && (
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle mb-2.5">
+            Ngành học
+          </h3>
+          <div className="space-y-1.5">
+            {(showAllMajors ? majors : majors.slice(0, 5)).map((item) => (
+              <label key={item._id} className="flex items-center gap-2.5 py-0.5 text-sm text-ink-muted cursor-pointer hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={selectedMajors.includes(item._id)}
+                  onChange={() => toggleItem(item._id, selectedMajors, setSelectedMajors)}
+                  className="h-4 w-4 accent-brand shrink-0"
+                />
+                <span className="truncate">{item.name}</span>
+              </label>
+            ))}
+            {majors.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllMajors((v) => !v)}
+                className="mt-1 text-xs font-semibold text-brand hover:underline cursor-pointer"
+              >
+                {showAllMajors ? 'Thu gọn' : `Xem thêm (${majors.length - 5})`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Specializations */}
+      {specs.length > 0 && (
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle mb-2.5">
+            Chuyên ngành
+          </h3>
+          <div className="space-y-1.5">
+            {(showAllSpecs ? specs : specs.slice(0, 5)).map((item) => (
+              <label key={item._id} className="flex items-center gap-2.5 py-0.5 text-sm text-ink-muted cursor-pointer hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={selectedSpecs.includes(item._id)}
+                  onChange={() => toggleItem(item._id, selectedSpecs, setSelectedSpecs)}
+                  className="h-4 w-4 accent-brand shrink-0"
+                />
+                <span className="truncate">{item.name}</span>
+              </label>
+            ))}
+            {specs.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllSpecs((v) => !v)}
+                className="mt-1 text-xs font-semibold text-brand hover:underline cursor-pointer"
+              >
+                {showAllSpecs ? 'Thu gọn' : `Xem thêm (${specs.length - 5})`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Experience */}
+      <div>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle mb-2.5">
+          Kinh nghiệm yêu cầu
+        </h3>
+        <div className="grid grid-cols-2 gap-1.5">
+          {EXP_ITEMS.map((item) => (
+            <label key={item.id} className="flex items-center gap-2 py-0.5 text-sm text-ink-muted cursor-pointer hover:text-ink">
+              <input
+                type="checkbox"
+                checked={selectedExps.includes(item.id)}
+                onChange={() => toggleItem(item.id, selectedExps, setSelectedExps)}
+                className="h-4 w-4 accent-brand"
+              />
+              <span>{item.name}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {activeFilterCount > 0 && (
+        <button
+          type="button"
+          onClick={clearAllFilters}
+          className="w-full rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+        >
+          Xoá tất cả bộ lọc ({activeFilterCount})
+        </button>
+      )}
+    </div>
+  )
 
   return (
     <>
-      <Banner searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
-      <div className="w-full py-20">
-        <div className="container-responsive">
-          <div className="grid grid-cols-[0.5fr_1fr] gap-[70px] min-h-full">
+      <Banner
+        searchQuery={searchInput}
+        setSearchQuery={setSearchInput}
+        province={province}
+        setProvince={setProvince}
+        onClick={() => setDebouncedQuery(searchInput.trim())}
+      />
 
-            {/* Sidebar */}
-            <div className="relative overflow-visible">
-              <div className="sticky top-[100px] px-10 py-8 rounded-medium bg-white-mid">
-                <div className="relative flex flex-col max-h-[75vh]">
-                  <div className="absolute top-0 left-0 right-0 z-50 bg-white-mid border-b border-gray-light flex items-center gap-2.5 pb-5">
-                    <FunnelIcon className="w-10 h-10" />
-                    <h6 className="text-[22px] font-semibold leading-0">Lọc nâng cao</h6>
+      <section className="py-8 sm:py-12">
+        <div className="container-responsive">
+          <div className="grid gap-8 lg:grid-cols-12 items-start">
+            {/* Desktop Sidebar Filter */}
+            <aside className="hidden lg:block lg:col-span-3 sticky top-24">
+              <div className="rounded-2xl border border-line bg-surface p-5 shadow-xs max-h-[calc(100dvh-7.5rem)] overflow-y-auto scrollbar-custom">
+                <div className="mb-5 flex items-center justify-between border-b border-line pb-3.5">
+                  <div className="flex items-center gap-2">
+                    <FunnelIcon className="h-5 w-5 text-brand" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-ink">Bộ lọc nâng cao</h2>
                   </div>
-                  <div style={{ scrollbarGutter: 'stable' }} className="flex flex-col gap-5 overflow-y-hidden hover:overflow-y-auto scrollbar-custom-filter mt-13 mb-10">
-                    <div className="mt-2"></div>
-                    {renderCheckboxList(
-                      majors,
-                      selectedMajors,
-                      setSelectedMajors,
-                      showAllMajors,
-                      setShowAllMajors,
-                      'Ngành (Major)'
-                    )}
-                    {renderCheckboxList(
-                      specs,
-                      selectedSpecs,
-                      setSelectedSpecs,
-                      showAllSpecs,
-                      setShowAllSpecs,
-                      'Chuyên ngành (Specialization)'
-                    )}
-                    {renderCheckboxList(
-                      expItem,
-                      selectedExps,
-                      setSelectedExps,
-                      showAllExps,
-                      setShowAllExps,
-                      'Kinh nghiệm',
-                      7
-                    )}
-                    {renderCheckboxList(
-                      jobTypeItem,
-                      selectedTypes,
-                      setSelectedTypes,
-                      showAllTypes,
-                      setShowAllTypes,
-                      'Hình thức làm việc',
-                      2
-                    )}
-                    <div className="mb-3"></div>
-                  </div>
-                  <div className="absolute bottom-0 left-0 right-0 bg-filter-button">
-                    <button onClick={clearAllFilters} className="w-full px-4 py-2 mt-2 text-white bg-red rounded-medium cursor-pointer hover:bg-red-600">
+                  {activeFilterCount > 0 && (
+                    <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </div>
+                {renderFilterGroups()}
+              </div>
+            </aside>
+
+            {/* Main Results Column */}
+            <div className="lg:col-span-9 space-y-5">
+              {/* Controls Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => mobileFilterDialog.current?.showModal()}
+                    className="inline-flex lg:hidden items-center gap-1.5 rounded-xl border border-line bg-canvas px-3.5 py-2 text-xs font-semibold text-ink cursor-pointer"
+                  >
+                    <AdjustmentsHorizontalIcon className="h-4 w-4 text-brand" aria-hidden="true" />
+                    Bộ lọc {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
+                  </button>
+
+                  <span className="text-xs font-semibold text-ink-subtle mr-1">Tìm theo:</span>
+                  {[
+                    { key: 'both', label: 'Tất cả' },
+                    { key: 'title', label: 'Tên việc làm' },
+                    { key: 'company', label: 'Tên công ty' }
+                  ].map((mode) => (
+                    <button
+                      key={mode.key}
+                      type="button"
+                      onClick={() => setSearchBy(mode.key)}
+                      aria-pressed={searchBy === mode.key}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        searchBy === mode.key
+                          ? 'bg-brand text-white'
+                          : 'bg-canvas text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-3">
+                  <span className="text-xs font-medium text-ink-subtle">
+                    {loading ? 'Đang tìm...' : `${totalJobs} kết quả`}
+                  </span>
+                  <label htmlFor="job-sort" className="sr-only">Sắp xếp theo</label>
+                  <select
+                    id="job-sort"
+                    value={sortOption}
+                    onChange={(e) => setSortOption(e.target.value)}
+                    className="rounded-xl border border-line bg-canvas px-3 py-2 text-xs font-semibold text-ink focus:border-brand focus:outline-none cursor-pointer"
+                  >
+                    <option value="default">Nổi bật & Mới nhất</option>
+                    <option value="newest">Mới nhất</option>
+                    <option value="oldest">Cũ nhất</option>
+                    <option value="salaryDesc">Lương cao nhất</option>
+                    <option value="salaryAsc">Lương thấp nhất</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Job List */}
+              {loading ? (
+                <div className="space-y-4">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="h-36 rounded-2xl border border-line bg-surface p-5 animate-pulse">
+                      <div className="flex gap-4">
+                        <div className="h-14 w-14 rounded-xl bg-slate-200" />
+                        <div className="flex-1 space-y-2.5">
+                          <div className="h-5 w-2/3 rounded bg-slate-200" />
+                          <div className="h-4 w-1/3 rounded bg-slate-200" />
+                          <div className="h-4 w-1/2 rounded bg-slate-200" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : jobs.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-line bg-surface px-6 py-16 text-center">
+                  <BriefcaseIcon className="mx-auto h-10 w-10 text-ink-subtle" aria-hidden="true" />
+                  <h3 className="mt-3 font-display text-lg font-bold text-ink">
+                    Không tìm thấy việc làm phù hợp
+                  </h3>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    Thử mở rộng từ khóa, bỏ bớt điều kiện lọc hoặc chọn địa điểm toàn quốc.
+                  </p>
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllFilters}
+                      className="mt-5 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark cursor-pointer"
+                    >
                       Xoá tất cả bộ lọc
                     </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-[50px]" ref={jobListRef}>
-              <div className="flex items-center justify-center py-5 rounded-full bg-white-mid">
-                <div className="flex items-center gap-5 px-5 border-r border-gray">
-                  <p className="font-semibold">Tìm kiếm theo:</p>
-                  <div className="text-center py-1 px-2.5 bg-blue rounded-full">
-                    <p className="text-white">Tên việc làm</p>
-                  </div>
-                  <div className="text-center py-1 px-2.5 bg-blue rounded-full">
-                    <p className="text-white">Tên công ty</p>
-                  </div>
-                  <div className="flex items-center text-center py-1 px-2.5 border border-blue-mid bg-white-bright rounded-full">
-                    <CheckIcon className="h-5 w-5 text-blue-mid mr-1.5" />
-                    <p className="text-blue-mid">Cả hai</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-5 px-5">
-                  <p className="font-semibold">Sắp xếp theo:</p>
-                  <div className="text-center py-1 px-2.5 bg-white-bright rounded-full">
-                    <select
-                      name="sort"
-                      id="sort"
-                      className="w-full focus:outline-none"
-                      onChange={(e) => setSortOption(e.target.value)}
-                      value={sortOption}
-                    >
-                      <option value="default">Mặc định</option>
-                      <option value="newest">Mới nhất</option>
-                      <option value="oldest">Cũ nhất</option>
-                      <option value="salaryDesc">Lương cao nhất</option>
-                      <option value="salaryAsc">Lương thấp nhất</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-              {loading || jobs === null ? (
-                <JobListSkeleton jobList={10} />
-              ) : (
-                <>
-                  {jobs.map((job, i) => {
-                    if (i === jobs.length - 1) {
-                      return (
-                        <div ref={lastJobRef} key={i}>
-                          <JobListItem job={job} a={majors} b={specs} />
-                        </div>
-                      )
-                    }
-                    return <JobListItem key={i} job={job} a={majors} b={specs} />
-                  })}
-                  {isFetchingMore && <JobListSkeleton jobList={2} />}
-                  {jobs.length === 0 && (
-                    <div className="py-10 text-center text-gray-500">Không có công việc nào phù hợp.</div>
                   )}
-                </>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {jobs.map((job, idx) => (
+                    <div key={job._id || idx} ref={idx === jobs.length - 1 ? lastJobRef : undefined}>
+                      <JobListItem job={job} majors={majors} specs={specs} />
+                    </div>
+                  ))}
+                  {isFetchingMore && (
+                    <p className="py-4 text-center text-sm text-ink-muted">Đang tải thêm việc làm...</p>
+                  )}
+                </div>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </section>
+
+      {/* Mobile Filter Dialog */}
+      <dialog
+        ref={mobileFilterDialog}
+        {...({ closedby: 'any' })}
+        aria-labelledby="mobile-filter-title"
+        className="modern-dialog m-auto w-[min(94vw,440px)] max-h-[88dvh] rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl"
+      >
+        <div className="sticky top-0 flex items-center justify-between border-b border-line bg-surface px-5 py-4">
+          <h1 id="mobile-filter-title" className="font-display text-base font-bold">
+            Lọc việc làm nâng cao
+          </h1>
+          <button
+            type="button"
+            onClick={() => mobileFilterDialog.current?.close()}
+            aria-label="Đóng bộ lọc"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted cursor-pointer"
+          >
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="max-h-[68dvh] overflow-y-auto p-5">{renderFilterGroups()}</div>
+        <div className="border-t border-line bg-surface px-5 py-3.5">
+          <button
+            type="button"
+            onClick={() => mobileFilterDialog.current?.close()}
+            className="w-full rounded-xl bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-dark cursor-pointer"
+          >
+            Xem {totalJobs} kết quả
+          </button>
+        </div>
+      </dialog>
     </>
   )
 }

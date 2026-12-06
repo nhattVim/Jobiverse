@@ -1,22 +1,36 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import Sidebar from '../components/Sidebar'
-import apiFetch from '../services/api'
-import BannerText from '../components/BannerText'
-import { ToastContainer, toast } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
-import { CurrencyDollarIcon, MapPinIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router-dom'
+import { toast } from 'react-toastify'
+import {
+  CurrencyDollarIcon,
+  MapPinIcon,
+  CheckIcon,
+  XMarkIcon,
+  InboxIcon
+} from '@heroicons/react/24/outline'
+import Sidebar from '../components/Sidebar'
+import BannerText from '../components/BannerText'
+import apiFetch from '../services/api'
 import { formatDateTime } from '../utils/dateTimeUtils'
+import { resolveAvatarSrc } from '../utils/avatarUtils'
+import { formatSalary } from '../utils/formatters'
 
 const JobInvites = () => {
   const [jobList, setJobList] = useState([])
   const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
-    const data = await apiFetch('/projects/invitations', 'GET')
-    setJobList(data)
-    setLoading(false)
+    try {
+      const data = await apiFetch('/projects/invitations', 'GET')
+      setJobList(Array.isArray(data) ? data : [])
+    } catch (err) {
+      toast.error('Không thể tải danh sách lời mời: ' + err.message)
+      setJobList([])
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -24,125 +38,118 @@ const JobInvites = () => {
   }, [loadData])
 
   const handleInviteResponse = async (jobId, action) => {
+    setBusyId(jobId)
     try {
       await apiFetch(`/projects/invitations/${jobId}/${action}`, 'POST')
-      toast.success(`Bạn đã ${action === 'accept' ? 'chấp nhận' : 'từ chối'} lời mời thành công!`)
+      toast.success(
+        action === 'accept'
+          ? 'Bạn đã chấp nhận lời mời tham gia dự án!'
+          : 'Bạn đã từ chối lời mời.'
+      )
       loadData()
     } catch (error) {
-      console.error('Error handling invite response:', error)
-      toast.error('Đã có lỗi xảy ra, vui lòng thử lại!')
+      toast.error(error.message || 'Thao tác thất bại, vui lòng thử lại')
+    } finally {
+      setBusyId(null)
     }
   }
 
   return (
-    <div className="min-h-screen">
-      <ToastContainer position="top-right" autoClose={3000} />
-
+    <div className="min-h-screen pb-16">
       <BannerText
         title="Lời mời công việc"
-        caption="Cơ hội vàng đang chờ đón bạn. Hãy tự tin nắm bắt công việc mơ ước với lời mời hấp dẫn này. Bắt đầu hành trình sự nghiệp mới ngay hôm nay."
+        caption="Các doanh nghiệp và chủ dự án đã xem hồ sơ năng lực và chủ động mời bạn tham gia."
       />
 
-      <div className="flex items-start gap-16 px-6 py-20 mx-auto max-w-7xl">
-        <div className="flex-shrink-0 w-1/4">
-          <Sidebar />
-        </div>
+      <div className="container-responsive py-8 sm:py-12">
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+          <aside className="lg:col-span-3">
+            <Sidebar />
+          </aside>
 
-        <div className="w-3/4 space-y-10">
-          <div className="flex items-center justify-between p-6 shadow bg-white-low rounded-medium">
-            <div className='w-full space-y-1.5'>
-              <div className='flex items-center space-x-4'>
-                <img src="https://cdn-icons-png.freepik.com/256/11959/11959478.png?uid=R110270408&ga=GA1.1.1066839565.1745722550"
-                  alt="job"
-                  className="w-16 h-16"
-                />
-                <h2 className="text-xl font-semibold">Lời mời công việc</h2>
+          <div className="lg:col-span-9 space-y-4">
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-32 rounded-2xl border border-line bg-surface animate-pulse" />
+                ))}
               </div>
-
-              <div className="flex-1">
-                {loading ? (
-                  <div className="flex items-center justify-center w-full h-full p-10">
-                    <p>Đang tải dữ liệu...</p>
-                  </div>
-                ) : (
-                  jobList.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-5 py-5">
-                      <img src="https://cdn-icons-png.freepik.com/256/10488/10488851.png?uid=P110270408&ga=GA1.1.1066839565.1745722550&semt=ais_incoming"
-                        alt="job"
-                        className="w-20"
-                      />
-                      <p className="text-center text-gray-500">Bạn chưa được mời vào dự án nào.</p>
-                    </div>
-                  ) : (
-                    jobList.map(job => (
-                      <div
-                        key={job._id}
-                        className="flex items-center justify-between p-6 my-5 transition border shadow bg-white-mid border-gray-light rounded-medium hover:shadow-md hover:bg-gray-50"
+            ) : jobList.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-16 text-center">
+                <InboxIcon className="mx-auto h-10 w-10 text-ink-subtle" aria-hidden="true" />
+                <p className="mt-3 font-display text-lg font-bold text-ink">
+                  Chưa có lời mời công việc nào
+                </p>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Hoàn thiện hồ sơ, thiết lập CV mặc định để nhà tuyển dụng dễ dàng tìm thấy và gửi lời mời cho bạn.
+                </p>
+              </div>
+            ) : (
+              jobList.map((job) => (
+                <article
+                  key={job._id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-5 shadow-xs"
+                >
+                  <div className="flex items-start gap-4 min-w-0">
+                    <img
+                      src={resolveAvatarSrc(job.account?.avatar)}
+                      onError={(e) => { e.currentTarget.src = '/default-avatar.png' }}
+                      alt={job.profile?.companyName || job.profile?.name || 'Company'}
+                      width={52}
+                      height={52}
+                      className="h-13 w-13 shrink-0 rounded-2xl border border-line bg-canvas object-cover"
+                    />
+                    <div className="min-w-0">
+                      <Link
+                        to={`/job-detail/${job._id}`}
+                        className="font-display text-lg font-bold text-ink hover:text-brand transition-colors line-clamp-1"
                       >
-
-                        <div className="flex items-center space-x-5">
-                          <div className="w-[70px] h-[70px] bg-white border border-white-low rounded-small flex justify-center items-center">
-                            <img
-                              src={`data:image/png;base64,${job.account?.avatar?.data}`}
-                              alt="imgcompany"
-                              className="object-cover w-10 h-10 rounded-full"
-                            />
-                          </div>
-
-                          <div>
-                            <Link
-                              to={`/job-detail/${job._id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[22px] font-semibold leading-[28.6px] line-clamp-1 hover:text-blue transition-colors duration-300"
-                            >
-                              {job.title}
-                            </Link>
-                            <p className="text-black-low mt-2.5">
-                              {job.profile?.name || job.profile?.companyName}
-                            </p>
-                            <div className="flex items-center text-black-low space-x-2 mt-2.5">
-                              <span className="flex items-center gap-2">
-                                <CurrencyDollarIcon className="w-6 h-6 text-blue" />
-                                {job.salary}
-                              </span>
-                              <span>|</span>
-                              <span className="flex gap-2 items-cente">
-                                <MapPinIcon className="w-6 h-6 text-blue" />
-                                {job.location?.province}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className='flex flex-col items-end space-y-10'>
-                          <p className="text-sm text-black-low">
-                            Được mời:{' '}
-                            <span>{formatDateTime(job.applicants[0].appliedAt)}</span>
-                          </p>
-                          <div className="flex items-center space-x-2">
-                            <button
-                              className="px-4 py-1.5 text-sm text-white bg-green-600 rounded-full hover:bg-green-700 transition cursor-pointer"
-                              onClick={() => handleInviteResponse(job._id, 'accept')}
-                            >
-                              Chấp nhận
-                            </button>
-
-                            <button
-                              className="px-4 py-1.5 text-sm text-white bg-red-600 rounded-full hover:bg-red-700 transition cursor-pointer"
-                              onClick={() => handleInviteResponse(job._id, 'reject')}
-                            >
-                              Từ chối
-                            </button>
-                          </div>
-                        </div>
+                        {job.title}
+                      </Link>
+                      <p className="text-sm text-ink-muted mt-0.5">
+                        {job.profile?.companyName || job.profile?.name || 'Nhà tuyển dụng'}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-ink-muted">
+                        <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                          <CurrencyDollarIcon className="h-4 w-4 text-brand" />
+                          {formatSalary(job.salary)}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPinIcon className="h-4 w-4 text-ink-subtle" />
+                          {job.location?.province || 'Toàn quốc'}
+                        </span>
+                        {job.applicants?.[0]?.appliedAt && (
+                          <span className="text-xs text-ink-subtle">
+                            Mời lúc: {formatDateTime(job.applicants[0].appliedAt)}
+                          </span>
+                        )}
                       </div>
-                    ))
-                  )
-                )}
-              </div>
+                    </div>
+                  </div>
 
-            </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyId === job._id}
+                      onClick={() => handleInviteResponse(job._id, 'accept')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckIcon className="h-4 w-4" aria-hidden="true" />
+                      Chấp nhận
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === job._id}
+                      onClick={() => handleInviteResponse(job._id, 'reject')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <XMarkIcon className="h-4 w-4" aria-hidden="true" />
+                      Từ chối
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
           </div>
         </div>
       </div>

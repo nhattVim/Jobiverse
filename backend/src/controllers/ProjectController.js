@@ -11,34 +11,63 @@ const { getPagination, getPaginationMetadata, paginatedResponse } = require('../
 
 class ProjectController {
   // [GET] /projects
-  async getAllProjects(req, res, next) {
+  async getAllProjects(req, res) {
     try {
-      const { major, spec, expRequired, workTypes, sortBy, search } = req.query
+      const { major, spec, expRequired, workTypes, sortBy, search, searchBy, province, minSalary, maxSalary } = req.query
       const pagination = getPagination(req.query)
 
-      const filter = {}
+      const filter = {
+        status: { $ne: 'closed' },
+        approvalStatus: { $ne: 'rejected' }
+      }
       if (major) filter.major = { $in: major.split(',') }
       if (spec) filter.specialization = { $in: spec.split(',') }
-      if (expRequired) filter.expRequired = { $in: expRequired.split(',') }
+      if (expRequired) filter.expRequired = { $in: expRequired.split(',').map(Number) }
       if (workTypes) filter.workType = { $in: workTypes.split(',') }
-      if (search) {
-        const regex = new RegExp(search, 'i')
-        filter.$or = [
-          { title: regex },
-          { description: regex },
-          { 'location.province': regex },
-          { 'location.district': regex },
-          { 'location.ward': regex }
-        ]
+      if (province) {
+        filter['location.province'] = new RegExp(province.trim(), 'i')
+      }
+      if (minSalary || maxSalary) {
+        filter.salary = {}
+        if (minSalary) filter.salary.$gte = Number(minSalary)
+        if (maxSalary) filter.salary.$lte = Number(maxSalary)
+      }
+      if (search && search.trim()) {
+        const regex = new RegExp(search.trim(), 'i')
+        const mode = searchBy || 'both'
+        const orClauses = []
+
+        if (mode === 'title' || mode === 'both') {
+          orClauses.push(
+            { title: regex },
+            { description: regex },
+            { 'location.province': regex },
+            { 'location.district': regex },
+            { 'location.ward': regex }
+          )
+        }
+        if (mode === 'company' || mode === 'both') {
+          const matchedEmployers = await Employer.find({ companyName: regex }).select('account').lean()
+          const matchedStudents = await Student.find({ name: regex }).select('account').lean()
+          const accIds = [
+            ...matchedEmployers.map(e => e.account),
+            ...matchedStudents.map(s => s.account)
+          ]
+          if (accIds.length > 0) {
+            orClauses.push({ account: { $in: accIds } })
+          } else if (mode === 'company') {
+            return res.status(200).json(paginatedResponse([], 0, pagination))
+          }
+        }
+        if (orClauses.length > 0) filter.$or = orClauses
       }
 
-      let sort = {}
+      let sort = { isFeatured: -1, createdAt: -1 }
       if (sortBy === 'newest') sort = { createdAt: -1 }
       else if (sortBy === 'oldest') sort = { createdAt: 1 }
-      else if (sortBy === 'salaryDesc') sort = { salary: -1 }
-      else if (sortBy === 'salaryAsc') sort = { salary: 1 }
+      else if (sortBy === 'salaryDesc') sort = { salary: -1, createdAt: -1 }
+      else if (sortBy === 'salaryAsc') sort = { salary: 1, createdAt: -1 }
 
-      // Get total count for pagination
       const total = await Project.countDocuments(filter)
 
       const projects = await Project.find(filter)
@@ -50,31 +79,30 @@ class ProjectController {
           path: 'account',
           select: 'role avatar deleted'
         })
+        .lean()
 
-      const populatedProjects = await Promise.all(
-        projects
-          .filter((project) => project.account && !project.account.deleted)
-          .map(async (project) => {
-            if (!project.account) return project
+      const activeProjects = projects.filter(p => p.account && !p.account.deleted)
 
-            let profile = null
+      // Batch lookup student/employer profiles (eliminates N+1)
+      const studentAccIds = []
+      const employerAccIds = []
+      for (const p of activeProjects) {
+        if (p.account.role === 'student') studentAccIds.push(p.account._id)
+        else if (p.account.role === 'employer') employerAccIds.push(p.account._id)
+      }
+      const [students, employers] = await Promise.all([
+        studentAccIds.length ? Student.find({ account: { $in: studentAccIds } }).select('account name').lean() : [],
+        employerAccIds.length ? Employer.find({ account: { $in: employerAccIds } }).select('account companyName verificationStatus').lean() : []
+      ])
+      const studentMap = new Map(students.map(s => [s.account.toString(), { name: s.name }]))
+      const employerMap = new Map(employers.map(e => [e.account.toString(), { companyName: e.companyName, verificationStatus: e.verificationStatus }]))
 
-            if (project.account.role === 'student') {
-              profile = await Student.findOne({ account: project.account._id })
-                .select('name')
-                .lean()
-            } else if (project.account.role === 'employer') {
-              profile = await Employer.findOne({ account: project.account._id })
-                .select('companyName')
-                .lean()
-            }
-
-            return {
-              ...project.toObject(),
-              profile
-            }
-          })
-      )
+      const populatedProjects = activeProjects.map(project => ({
+        ...project,
+        profile: project.account.role === 'student'
+          ? studentMap.get(project.account._id.toString()) || null
+          : employerMap.get(project.account._id.toString()) || null
+      }))
 
       res.status(200).json(paginatedResponse(populatedProjects, total, pagination))
     } catch (err) {
@@ -117,13 +145,15 @@ class ProjectController {
       //   applicants = Array(100).fill(applicants).flat()
       // }
 
-      let pendingApplicants = applicants.filter(applicant => applicant.status === 'pending')
+      let pendingApplicants = applicants.filter(applicant => ['pending', 'reviewing', 'interviewing'].includes(applicant.status))
       const totalApplicants = pendingApplicants.length
       const pagedApplicants = pendingApplicants.slice(applicantsPagination.skip, applicantsPagination.skip + applicantsPagination.limit)
 
       if (!project.account || project.account.deleted) {
         return res.status(404).json({ message: 'Project owner not found or deleted' })
       }
+
+      Project.updateOne({ _id: projectId }, { $inc: { viewsCount: 1 } }).catch(() => {})
 
       let profile = null
       if (project.account.role === 'student') {
@@ -134,7 +164,7 @@ class ProjectController {
           .lean()
       } else if (project.account.role === 'employer') {
         profile = await Employer.findOne({ account: project.account._id })
-          .select('companyName businessScale industry address')
+          .select('companyName businessScale industry address verificationStatus website')
           .lean()
       }
 
@@ -189,32 +219,62 @@ class ProjectController {
   // [GET] /projects/latest
   async getProjectsLatest(req, res) {
     try {
-      const projects = await Project.find({ status: 'open' })
-        .sort({ salary: -1, createdAt: -1 })
-        .limit(10)
+      const projects = await Project.find({ status: 'open', approvalStatus: { $ne: 'rejected' } })
+        .sort({ isFeatured: -1, salary: -1, createdAt: -1 })
+        .limit(12)
         .populate({
           path: 'account',
           select: 'role avatar deleted'
         })
-        .select('title location salary workType createdAt')
+        .select('title location salary workType createdAt isFeatured hiringCount deadline expRequired')
         .lean()
 
       const filteredProjects = projects.filter(p => p.account && !p.account.deleted)
+      const employerAccIds = filteredProjects.filter(p => p.account.role === 'employer').map(p => p.account._id)
+      const studentAccIds = filteredProjects.filter(p => p.account.role === 'student').map(p => p.account._id)
+      const [employers, students] = await Promise.all([
+        employerAccIds.length ? Employer.find({ account: { $in: employerAccIds } }).select('account companyName verificationStatus').lean() : [],
+        studentAccIds.length ? Student.find({ account: { $in: studentAccIds } }).select('account name').lean() : []
+      ])
+      const empMap = new Map(employers.map(e => [e.account.toString(), { companyName: e.companyName, verificationStatus: e.verificationStatus }]))
+      const stuMap = new Map(students.map(s => [s.account.toString(), { name: s.name }]))
 
-      res.status(200).json(filteredProjects)
+      const enriched = filteredProjects.map(p => ({
+        ...p,
+        profile: p.account.role === 'employer'
+          ? empMap.get(p.account._id.toString()) || null
+          : stuMap.get(p.account._id.toString()) || null
+      }))
+
+      res.status(200).json(enriched)
     } catch (err) {
       res.status(500).json({ message: 'Error retrieving latest projects', error: err.message })
     }
   }
 
   // [GET] /projects/my
-  async getProjects(req, res, next) {
+  async getProjects(req, res) {
     try {
       const accountId = req.account._id
       const projects = await Project.find({ account: accountId })
         .select('-__v')
         .sort({ createdAt: -1 })
-      res.status(200).json(projects)
+        .lean()
+
+      const withStats = projects.map(p => {
+        const apps = p.applicants || []
+        return {
+          ...p,
+          applicantStats: {
+            total: apps.filter(a => a.status !== 'invited' && a.status !== 'declinedInvitation').length,
+            pending: apps.filter(a => a.status === 'pending' || a.status === 'reviewing').length,
+            interviewing: apps.filter(a => a.status === 'interviewing').length,
+            accepted: apps.filter(a => a.status === 'accepted').length,
+            invited: apps.filter(a => a.status === 'invited').length
+          }
+        }
+      })
+      res.status(200).json(withStats)
     } catch (err) {
       res
         .status(500)
@@ -510,10 +570,10 @@ class ProjectController {
   }
 
   // [POST] /projects/:projectId/respond/:studentId
-  async respondToApplication(req, res, next) {
+  async respondToApplication(req, res) {
     try {
       const { projectId, studentId } = req.params
-      const { action } = req.body
+      const { action, interviewDate, interviewLocation, employerNote } = req.body
       const accountId = req.account._id
 
       const project = await Project.findById(projectId)
@@ -531,17 +591,33 @@ class ProjectController {
       const applicant = project.applicants.find((app) => app.student.toString() === studentId)
       if (!applicant) return res.status(400).json({ message: 'Student did not apply for this project' })
 
-      if (action === 'accept') {
+      let notifText = ''
+      if (action === 'reviewing') {
+        applicant.status = 'reviewing'
+        if (employerNote !== undefined) applicant.employerNote = employerNote
+        notifText = `Hồ sơ của bạn vào dự án "${project.title}" đang được nhà tuyển dụng xem xét.`
+      } else if (action === 'interviewing') {
+        applicant.status = 'interviewing'
+        if (interviewDate) applicant.interviewDate = new Date(interviewDate)
+        if (interviewLocation !== undefined) applicant.interviewLocation = interviewLocation
+        if (employerNote !== undefined) applicant.employerNote = employerNote
+        const timeInfo = interviewDate ? ` vào lúc ${new Date(interviewDate).toLocaleString('vi-VN')}` : ''
+        notifText = `Bạn được mời phỏng vấn cho dự án "${project.title}"${timeInfo}${interviewLocation ? ` tại ${interviewLocation}` : ''}.`
+      } else if (action === 'accept') {
         applicant.status = 'accepted'
+        if (employerNote !== undefined) applicant.employerNote = employerNote
+        notifText = `Chúc mừng! Bạn đã được chấp nhận vào dự án "${project.title}".`
       } else if (action === 'reject') {
-        if (applicant.status === 'pending') {
-          applicant.status = 'rejected'
-        } else if (applicant.status === 'invited') {
+        if (applicant.status === 'invited') {
           project.applicants = project.applicants.filter((app) => app.student.toString() !== studentId)
+        } else {
+          applicant.status = 'rejected'
+          if (employerNote !== undefined) applicant.employerNote = employerNote
         }
+        notifText = `Hồ sơ của bạn cho dự án "${project.title}" chưa phù hợp lần này${employerNote ? `. Ghi chú: ${employerNote}` : '.'}`
       } else {
         return res.status(400).json({
-          message: 'Invalid action. Must be "accept", "reject", or "assign"'
+          message: 'Invalid action. Must be "reviewing", "interviewing", "accept", or "reject"'
         })
       }
 
@@ -555,14 +631,16 @@ class ProjectController {
           select: '-password -__v'
         })
 
-      if (studentAccount?.account) {
+      if (studentAccount?.account && notifText) {
         await Notification.create({
-          account: studentAccount.account,
-          content: `Bạn đã ${action === 'accept' ? 'được chấp nhận' : 'bị từ chối'} vào dự án "${project.title}".`
+          account: studentAccount.account._id,
+          type: 'application',
+          link: '/applied-jobs',
+          content: notifText
         })
       }
 
-      res.status(200).json({ message: `Student has been ${action}ed successfully` })
+      res.status(200).json({ message: 'Cập nhật trạng thái ứng viên thành công', applicant })
     } catch (err) {
       res
         .status(500)
@@ -701,6 +779,10 @@ class ProjectController {
       if (!project)
         return res.status(404).json({ message: 'Project not found' })
 
+      if (project.account.toString() !== req.account._id.toString()) {
+        return res.status(403).json({ message: 'Bạn không có quyền huỷ lời mời dự án này' })
+      }
+
       const initialLength = project.applicants.length
       project.applicants = project.applicants.filter(
         (app) => app.student.toString() !== student._id.toString()
@@ -802,8 +884,25 @@ class ProjectController {
         .populate({ path: 'account', select: 'role avatar deleted' })
         .lean()
 
-      const filteredProject = populatedProjects.filter(p => p.account !== null)
-      const result = projectIds.map(id => filteredProject.find(p => p._id.toString() === id.toString())).filter(Boolean)
+      const filteredProject = populatedProjects.filter(p => p.account && !p.account.deleted)
+      const studentAccIds = filteredProject.filter(p => p.account.role === 'student').map(p => p.account._id)
+      const employerAccIds = filteredProject.filter(p => p.account.role === 'employer').map(p => p.account._id)
+      const [students, employers] = await Promise.all([
+        studentAccIds.length ? Student.find({ account: { $in: studentAccIds } }).select('account name').lean() : [],
+        employerAccIds.length ? Employer.find({ account: { $in: employerAccIds } }).select('account companyName verificationStatus').lean() : []
+      ])
+      const studentMap = new Map(students.map(s => [s.account.toString(), { name: s.name }]))
+      const employerMap = new Map(employers.map(e => [e.account.toString(), { companyName: e.companyName, verificationStatus: e.verificationStatus }]))
+
+      const result = projectIds
+        .map(id => filteredProject.find(p => p._id.toString() === id.toString()))
+        .filter(Boolean)
+        .map(p => ({
+          ...p,
+          profile: p.account.role === 'student'
+            ? studentMap.get(p.account._id.toString()) || null
+            : employerMap.get(p.account._id.toString()) || null
+        }))
 
       res.status(200).json(result)
     } catch (err) {

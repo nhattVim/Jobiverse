@@ -1,90 +1,94 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import Logo2 from '../assets/Logo2.svg'
-import { PhoneIcon, EnvelopeIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline'
+import { PhoneIcon, EnvelopeIcon, MapPinIcon } from '@heroicons/react/24/outline'
+import { ROUTES } from '../routes/routePaths'
 
 const Footer = () => {
   return (
-    <div className="w-full pb-[30px]">
+    <footer className="w-full border-t border-line bg-surface pt-12 pb-8 cv-deferred">
       <div className="container-responsive">
-        <div className="flex flex-col items-start justify-center gap-[70px]">
-          <div className="flex items-start gap-25 w-full">
-            <div className="flex flex-col gap-5">
-              <img src={Logo2} alt="logo2" className="h-[50px]"/>
-
-              <div className="flex items-center gap-5 w-full">
-                <div className="flex justify-center items-center w-10 h-10 rounded-full bg-gray-dark">
-                  <img src="https://cdn.prod.website-files.com/6493dcfff5da93a7486cd781/6494065c7b93029515381651_LinkedIn.svg" alt="facebook"/>
-                </div>
-
-                <div className="flex justify-center items-center w-10 h-10 rounded-full bg-gray-dark">
-                  <img src="https://cdn.prod.website-files.com/6493dcfff5da93a7486cd781/6494065ca7bebb1951d26d45_Facebook.svg" alt="facebook"/>
-                </div>
-
-                <div className="flex justify-center items-center w-10 h-10 rounded-full bg-gray-dark">
-                  <img src="https://cdn.prod.website-files.com/6493dcfff5da93a7486cd781/6494065c40a47641d73508d7_Youtube.svg" alt="facebook"/>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-between items-start w-full gap-9">
-              <div className="w-full">
-                <div className="flex items-center h-[50px]">
-                  <h6 className="text-[22px] leading-[28.6px] font-semibold">Về Jobiverse</h6>
-                </div>
-                <ul className="flex flex-col gap-[15px] mt-5">
-                  <li className="text-black-low">Trang chủ</li>
-                  <li className="text-black-low">Giới thiệu</li>
-                  <li className="text-black-low">Liên hệ</li>
-                  <li className="text-black-low">Tuyển dụng</li>
-                  <li className="text-black-low">Câu hỏi thường gặp</li>
-                </ul>
-              </div>
-
-              <div className="w-full">
-                <div className="flex items-center h-[50px]">
-                  <h6 className="text-[22px] leading-[28.6px] font-semibold">Điều khoản chung</h6>
-                </div>
-                <ul className="flex flex-col gap-[15px] mt-5">
-                  <li className="text-black-low">Chính sách bảo mật</li>
-                  <li className="text-black-low">Quy chế hoạt động</li>
-                  <li className="text-black-low">Giải quyết khiếu nại</li>
-                  <li className="text-black-low">Thoả thuận sử dụng</li>
-                </ul>
-              </div>
-
-              <div className="w-full">
-                <div className="flex items-center h-[50px]">
-                  <h6 className="text-[22px] leading-[28.6px] font-semibold">Xây dựng sự nghiệp</h6>
-                </div>
-                <ul className="flex flex-col gap-[15px] mt-5">
-                  <li className="text-black-low">Việc làm tốt nhất</li>
-                  <li className="text-black-low">Việc làm lương cao</li>
-                  <li className="text-black-low">Việc làm quản lý</li>
-                  <li className="text-black-low">Việc làm Senior</li>
-                  <li className="text-black-low">Việc làm bán thời gian</li>
-                </ul>
-              </div>
-
-              <div className="w-full">
-                <div className="flex items-center h-[50px]">
-                  <h6 className="text-[22px] leading-[28.6px] font-semibold">Liên hệ để đăng tin</h6>
-                </div>
-                <ul className="flex flex-col gap-[15px] mt-5">
-                  <li className="flex items-center gap-2.5 text-black-low"><PhoneIcon className="w-6 h-6"/> (+84) 123 456 789</li>
-                  <li className="flex items-center gap-2.5 text-black-low"><EnvelopeIcon className="w-6 h-6"/> Email: jobiverse@gmail.com</li>
-                  <li className="flex items-center gap-2.5 text-black-low"><PaperAirplaneIcon className="w-6 h-6"/> Gửi thông tin liên hệ</li>
-                </ul>
-              </div>
-            </div>
+        {/* Top horizontal brand + contact strip */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-8 border-b border-line">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
+            <Link to={ROUTES.HOME} aria-label="Jobiverse Trang chủ" className="inline-block shrink-0">
+              <img src={Logo2} alt="Jobiverse" width={144} height={36} loading="lazy" className="h-9 w-auto" />
+            </Link>
+            <p className="text-sm leading-relaxed text-ink-muted max-w-md sm:border-l sm:border-line sm:pl-6">
+              Nền tảng kết nối sinh viên với dự án thực tế và doanh nghiệp tuyển dụng minh bạch.
+            </p>
           </div>
 
-          <div className="flex flex-col jutify-center items-center gap-[30px] w-full">
-            <div className="self-stretch w-full h-0 outline-2 outline-offset-[-1px] outline-gray-light"></div>
-            <p className="text-black-low">© 2025 Jobiverse JSC. All rights reserved.</p>
+          <ul className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-sm text-ink-muted">
+            <li className="inline-flex items-center gap-2">
+              <MapPinIcon className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
+              <span>170 An Dương Vương, Quy Nhơn</span>
+            </li>
+            <li className="inline-flex items-center gap-2">
+              <PhoneIcon className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
+              <a href="tel:+84123456789" className="hover:text-brand transition-colors">(+84) 123 456 789</a>
+            </li>
+            <li className="inline-flex items-center gap-2">
+              <EnvelopeIcon className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
+              <a href="mailto:support@jobiverse.vn" className="hover:text-brand transition-colors">support@jobiverse.vn</a>
+            </li>
+          </ul>
+        </div>
+
+        {/* Horizontal multi-column navigation grid (2 cols on mobile, 4 cols on sm+) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 py-8">
+          <div>
+            <h2 className="font-display text-sm font-bold text-ink">Về Jobiverse</h2>
+            <ul className="mt-3.5 space-y-2.5 text-sm text-ink-muted">
+              <li><Link to={ROUTES.HOME} className="hover:text-brand transition-colors">Trang chủ</Link></li>
+              <li><Link to={ROUTES.ABOUT} className="hover:text-brand transition-colors">Giới thiệu</Link></li>
+              <li><Link to={ROUTES.CONTACT} className="hover:text-brand transition-colors">Liên hệ hỗ trợ</Link></li>
+              <li><Link to={ROUTES.JOB_LIST} className="hover:text-brand transition-colors">Tin tuyển dụng</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="font-display text-sm font-bold text-ink">Dành cho Ứng viên</h2>
+            <ul className="mt-3.5 space-y-2.5 text-sm text-ink-muted">
+              <li><Link to={`${ROUTES.JOB_LIST}?workTypes=1`} className="hover:text-brand transition-colors">Việc làm Online</Link></li>
+              <li><Link to={`${ROUTES.JOB_LIST}?workTypes=2`} className="hover:text-brand transition-colors">Việc làm Offline</Link></li>
+              <li><Link to={ROUTES.CREATE_CV} className="hover:text-brand transition-colors">Tạo CV trực tuyến</Link></li>
+              <li><Link to={ROUTES.UPLOAD_CV} className="hover:text-brand transition-colors">Tải CV có sẵn</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="font-display text-sm font-bold text-ink">Nhà tuyển dụng</h2>
+            <ul className="mt-3.5 space-y-2.5 text-sm text-ink-muted">
+              <li><Link to={ROUTES.CREATE_JOB} className="hover:text-brand transition-colors">Đăng tin dự án mới</Link></li>
+              <li><Link to={ROUTES.JOB_MANAGER} className="hover:text-brand transition-colors">Quản lý tin tuyển dụng</Link></li>
+              <li><Link to={ROUTES.REGISTER} className="hover:text-brand transition-colors">Đăng ký doanh nghiệp</Link></li>
+              <li><Link to={ROUTES.CONTACT} className="hover:text-brand transition-colors">Hợp tác tuyển dụng</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="font-display text-sm font-bold text-ink">Lĩnh vực nổi bật</h2>
+            <ul className="mt-3.5 space-y-2.5 text-sm text-ink-muted">
+              <li><Link to={`${ROUTES.JOB_LIST}?q=Frontend`} className="hover:text-brand transition-colors">Công nghệ & Lập trình</Link></li>
+              <li><Link to={`${ROUTES.JOB_LIST}?q=UI`} className="hover:text-brand transition-colors">Thiết kế UI/UX</Link></li>
+              <li><Link to={`${ROUTES.JOB_LIST}?q=Marketing`} className="hover:text-brand transition-colors">Marketing & Nội dung</Link></li>
+              <li><Link to={`${ROUTES.JOB_LIST}?q=Data`} className="hover:text-brand transition-colors">Dữ liệu & Kinh doanh</Link></li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Bottom horizontal legal & copyright strip */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-line pt-6 text-xs text-ink-subtle">
+          <p>© {new Date().getFullYear()} Jobiverse. Mọi quyền được bảo lưu.</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            <Link to={ROUTES.ABOUT} className="hover:text-ink transition-colors">Quy chế hoạt động</Link>
+            <Link to={ROUTES.CONTACT} className="hover:text-ink transition-colors">Giải quyết khiếu nại</Link>
+            <Link to={ROUTES.SECURITY} className="hover:text-ink transition-colors">Bảo mật tài khoản</Link>
           </div>
         </div>
       </div>
-    </div>
+    </footer>
   )
 }
 

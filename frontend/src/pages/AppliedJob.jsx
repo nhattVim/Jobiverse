@@ -1,235 +1,270 @@
-/* eslint-disable indent */
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useContext, useMemo } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  CurrencyDollarIcon,
+  MapPinIcon,
+  CalendarDaysIcon,
+  BriefcaseIcon,
+  ChatBubbleLeftRightIcon
+} from '@heroicons/react/24/outline'
+import { toast } from 'react-toastify'
 import apiFetch from '../services/api'
 import BannerText from '../components/BannerText'
 import Sidebar from '../components/Sidebar'
-import {
-  CheckCircleIcon,
-  ClockIcon,
-  CurrencyDollarIcon,
-  MapPinIcon,
-  XCircleIcon
-} from '@heroicons/react/24/outline'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { UserContext } from '../contexts/UserContext'
-import { useContext } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
 import { ApplicationStatusContext } from '../contexts/ApplicationStatusContext'
 import { formatDateTime } from '../utils/dateTimeUtils'
+import { resolveAvatarSrc } from '../utils/avatarUtils'
+import { APPLICATION_STATUS_META, badgeClasses, formatSalary } from '../utils/formatters'
+
+const STATUS_TABS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'pending', label: 'Chờ duyệt' },
+  { key: 'reviewing', label: 'Đang xem xét' },
+  { key: 'interviewing', label: 'Phỏng vấn' },
+  { key: 'accepted', label: 'Trúng tuyển' },
+  { key: 'rejected', label: 'Chưa phù hợp' }
+]
 
 const AppliedJob = () => {
   const { user } = useContext(UserContext)
+  const { fetchAppliedStatus } = useContext(ApplicationStatusContext)
   const navigate = useNavigate()
-  const [profile, setProfile] = useState({})
+  const [profile, setProfile] = useState(null)
   const [appliedJobs, setAppliedJobs] = useState([])
   const [loading, setLoading] = useState(true)
-  const { fetchAppliedStatus } = useContext(ApplicationStatusContext)
+  const [filter, setFilter] = useState('all')
+  const [withdrawTarget, setWithdrawTarget] = useState(null)
+  const [withdrawing, setWithdrawing] = useState(false)
 
   useEffect(() => {
-    const fetchStudent = async () => {
+    let ignore = false
+    const load = async () => {
       try {
-        if (user.role === 'student') {
-          const student = await apiFetch('/students/me', 'GET')
-          setProfile(student)
+        const [studentData, jobsData] = await Promise.all([
+          user?.role === 'student' ? apiFetch('/students/me', 'GET').catch(() => null) : Promise.resolve(null),
+          apiFetch('/projects/applied', 'GET').catch(() => [])
+        ])
+        if (!ignore) {
+          setProfile(studentData)
+          setAppliedJobs(Array.isArray(jobsData) ? jobsData : [])
         }
-      } catch (err) {
-        console.log('Fetch data failed:', err)
+      } finally {
+        if (!ignore) setLoading(false)
       }
     }
-    fetchStudent()
+    load()
+    return () => { ignore = true }
   }, [user])
 
-  useEffect(() => {
-    const loadAppliedJobs = async () => {
-      try {
-        const data = await apiFetch('/projects/applied', 'GET')
-        setAppliedJobs(data)
-      } catch (err) {
-        console.log('Error load applied jobs', err.message)
-      } finally {
-        setLoading(false)
-      }
-    }
+  const normalizedApps = useMemo(() => {
+    return appliedJobs
+      .map((job) => {
+        const applicant = job.applicants?.find(
+          (a) => a && (a.student === profile?._id || a.student?._id === profile?._id)
+        )
+        return { job, applicant }
+      })
+      .filter(({ applicant }) => applicant && applicant.status !== 'invited' && applicant.status !== 'declinedInvitation')
+  }, [appliedJobs, profile])
 
-    loadAppliedJobs()
-  }, [])
+  const visibleApps = useMemo(() => {
+    if (filter === 'all') return normalizedApps
+    return normalizedApps.filter(({ applicant }) => applicant.status === filter)
+  }, [normalizedApps, filter])
 
-  const handleDeleteApplied = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn huỷ ứng tuyển công việc này?'))
-      return
-
+  const confirmWithdraw = async () => {
+    if (!withdrawTarget) return
+    setWithdrawing(true)
     try {
-      await apiFetch(`/projects/applied/${id}`, 'DELETE')
-      setAppliedJobs((prevJobs) => prevJobs.filter((job) => job._id !== id))
-
+      await apiFetch(`/projects/applied/${withdrawTarget._id}`, 'DELETE')
+      setAppliedJobs((prev) => prev.filter((j) => j._id !== withdrawTarget._id))
       fetchAppliedStatus()
+      toast.success('Đã rút hồ sơ ứng tuyển')
+      setWithdrawTarget(null)
     } catch (err) {
-      console.log('Cannot delete applied job', err.message)
+      toast.error('Không thể huỷ ứng tuyển: ' + err.message)
+    } finally {
+      setWithdrawing(false)
     }
   }
 
   return (
-    <div className="relative min-h-screen">
+    <div className="min-h-screen pb-16">
       <BannerText
         title="Việc làm đã ứng tuyển"
-        caption="Xem lại danh sách những việc làm mà bạn đã lưu trước đó. Ứng tuyển ngay để không bỏ lỡ cơ hội nghề nghiệp dành cho bạn."
+        caption="Theo dõi tiến độ duyệt hồ sơ, lịch hẹn phỏng vấn và phản hồi từ nhà tuyển dụng."
       />
 
-      <div className="flex items-start gap-16 px-6 py-20 mx-auto max-w-7xl">
-        <div className="flex-shrink-0 w-1/4">
-          <Sidebar />
-        </div>
-        {loading ? (
-          <div className="flex items-center justify-center w-full h-60">
-            <p className="text-lg text-gray-500">Đang tải việc làm...</p>
-          </div>
-        ) : (
-          <div className="flex-1 space-y-6">
-            {appliedJobs.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-5 py-6 bg-white-low rounded-medium">
-                <h2 className="w-full pl-6 text-xl font-semibold text-left">
-                  Việc làm đã ứng tuyển
-                </h2>
-                <img
-                  src="https://cdn-icons-png.freepik.com/256/10488/10488851.png?uid=P110270408&ga=GA1.1.1066839565.1745722550&semt=ais_incoming"
-                  alt="job"
-                  className="w-20"
-                />
-                <p className="text-center text-gray-500">
-                  Bạn chưa ứng tuyển việc làm nào
+      <div className="container-responsive py-8 sm:py-12">
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+          <aside className="lg:col-span-3">
+            <Sidebar />
+          </aside>
+
+          <div className="lg:col-span-9 space-y-5">
+            {/* Status Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3 shadow-xs">
+              {STATUS_TABS.map((t) => {
+                const count =
+                  t.key === 'all'
+                    ? normalizedApps.length
+                    : normalizedApps.filter((x) => x.applicant.status === t.key).length
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setFilter(t.key)}
+                    className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      filter === t.key
+                        ? 'bg-brand text-white'
+                        : 'bg-canvas text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {t.label} ({count})
+                  </button>
+                )
+              })}
+            </div>
+
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-32 rounded-2xl border border-line bg-surface animate-pulse" />
+                ))}
+              </div>
+            ) : visibleApps.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-16 text-center">
+                <BriefcaseIcon className="mx-auto h-10 w-10 text-ink-subtle" aria-hidden="true" />
+                <p className="mt-3 font-display text-lg font-bold text-ink">
+                  {filter === 'all' ? 'Bạn chưa ứng tuyển công việc nào' : 'Không có hồ sơ ở trạng thái này'}
+                </p>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Khám phá các dự án đang mở tuyển để gửi hồ sơ ngay hôm nay.
                 </p>
                 <button
+                  type="button"
                   onClick={() => navigate('/job-list')}
-                  className="px-5 py-2 text-sm text-white rounded-full cursor-pointer bg-blue hover:bg-blue-700"
+                  className="mt-5 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark cursor-pointer"
                 >
                   Tìm việc ngay
                 </button>
               </div>
             ) : (
-              appliedJobs.map((job, index) => {
-                const applicant = job.applicants?.find(
-                  (data) => data && data.student === profile._id
-                )
-                if (applicant?.status === 'invited') return null
-                return (
-                  <div
-                    key={index}
-                    className="flex items-center justify-between p-6 transition shadow bg-white-mid rounded-medium hover:shadow-md"
-                  >
-                    <div className="flex items-center space-x-5">
-                      <div className="w-[70px] h-[70px] bg-white border border-white-low rounded-small flex justify-center items-center">
-                        <img
-                          src={`data:image/png;base64,${job.account?.avatar?.data}`}
-                          alt="imgcompany"
-                          className="object-cover w-10 h-10 rounded-full"
-                        />
-                      </div>
-                      <div>
-                        <Link
-                          to={`/job-detail/${job._id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[22px] font-semibold leading-[28.6px] line-clamp-1 hover:text-blue transition-colors duration-300"
-                        >
-                          {job.title}
-                        </Link>
-                        <p className="text-black-low mt-2.5">
-                          {job.profile?.name || job.profile?.companyName}
-                        </p>
-                        <div className="flex items-center text-black-low space-x-2 mt-2.5">
-                          <span className="flex items-center gap-2">
-                            <CurrencyDollarIcon className="w-6 h-6 text-blue" />
-                            {job.salary}
+              <div className="space-y-4">
+                {visibleApps.map(({ job, applicant }) => {
+                  const statusMeta = APPLICATION_STATUS_META[applicant.status] || APPLICATION_STATUS_META.pending
+                  const canWithdraw = ['pending', 'reviewing', 'rejected'].includes(applicant.status)
+                  return (
+                    <article
+                      key={job._id}
+                      className="rounded-2xl border border-line bg-surface p-5 shadow-xs space-y-4"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <img
+                            src={resolveAvatarSrc(job.account?.avatar)}
+                            onError={(e) => { e.currentTarget.src = '/default-avatar.png' }}
+                            alt={job.profile?.companyName || job.profile?.name || 'Company'}
+                            width={52}
+                            height={52}
+                            className="h-13 w-13 shrink-0 rounded-2xl border border-line bg-canvas object-cover"
+                          />
+                          <div className="min-w-0">
+                            <Link
+                              to={`/job-detail/${job._id}`}
+                              className="font-display text-lg font-bold text-ink hover:text-brand transition-colors line-clamp-1"
+                            >
+                              {job.title}
+                            </Link>
+                            <p className="text-sm font-medium text-ink-muted mt-0.5">
+                              {job.profile?.companyName || job.profile?.name || 'Nhà tuyển dụng'}
+                            </p>
+                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-ink-muted">
+                              <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                <CurrencyDollarIcon className="h-4 w-4 text-brand" />
+                                {formatSalary(job.salary)}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <MapPinIcon className="h-4 w-4 text-ink-subtle" />
+                                {job.location?.province || 'Toàn quốc'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+                          <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${badgeClasses(statusMeta.tone)}`}>
+                            {statusMeta.label}
                           </span>
-                          <span>|</span>
-                          <span className="flex gap-2 items-cente">
-                            <MapPinIcon className="w-6 h-6 text-blue" />
-                            {job.location?.province}
+                          <span className="text-xs text-ink-subtle">
+                            Nộp: {formatDateTime(applicant.appliedAt)}
                           </span>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex flex-col justify-between h-full gap-8 text-right">
-                      <p className="text-sm text-black-low">
-                        Đã ứng tuyển:{' '}
-                        {applicant && (
-                          <span>{formatDateTime(applicant.appliedAt)}</span>
+
+                      {applicant.status === 'interviewing' && (applicant.interviewDate || applicant.interviewLocation) && (
+                        <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 p-3.5 text-sm text-indigo-900">
+                          <CalendarDaysIcon className="h-5 w-5 shrink-0 text-indigo-600 mt-0.5" />
+                          <div>
+                            <p className="font-semibold">Thông tin lịch phỏng vấn</p>
+                            <p className="text-xs sm:text-sm mt-0.5">
+                              {applicant.interviewDate ? `Thời gian: ${formatDateTime(applicant.interviewDate)}` : ''}
+                              {applicant.interviewLocation ? ` • Địa điểm / Link: ${applicant.interviewLocation}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {applicant.employerNote && (
+                        <div className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas p-3.5 text-sm text-ink-muted">
+                          <ChatBubbleLeftRightIcon className="h-4 w-4 shrink-0 text-brand mt-0.5" />
+                          <div>
+                            <span className="font-semibold text-ink">Phản hồi từ nhà tuyển dụng: </span>
+                            {applicant.employerNote}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-line pt-3.5">
+                        <Link
+                          to={`/job-detail/${job._id}`}
+                          className="rounded-xl border border-line bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted"
+                        >
+                          Xem tin tuyển dụng
+                        </Link>
+                        {canWithdraw && (
+                          <button
+                            type="button"
+                            onClick={() => setWithdrawTarget(job)}
+                            className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                          >
+                            Huỷ ứng tuyển
+                          </button>
                         )}
-                      </p>
-                      <div className="flex items-center justify-end space-x-3">
-                        {(() => {
-                          let status = applicant?.status
-                          switch (status) {
-                            case 'pending':
-                              return (
-                                <div className="flex items-center justify-end space-x-3">
-                                  <StatusTag
-                                    icon={
-                                      <ClockIcon className="w-5 h-5 mr-1" />
-                                    }
-                                    content="Đang chờ duyệt"
-                                    className="text-yellow-500 border border-yellow-500 rounded-full bg-yellow-50"
-                                  />
-                                  <button
-                                    title="Huỷ ứng tuyển"
-                                    className="flex items-center justify-center px-3 py-2 text-white transition duration-300 rounded-full shadow-md cursor-pointer bg-red hover:bg-red-700"
-                                    onClick={() => handleDeleteApplied(job._id)}
-                                  >
-                                    <span>Huỷ</span>
-                                  </button>
-                                </div>
-                              )
-                            case 'accepted':
-                              return (
-                                <StatusTag
-                                  icon={
-                                    <CheckCircleIcon className="w-5 h-5 mr-1" />
-                                  }
-                                  content="Đã duyệt"
-                                  className="text-green-500 border border-green-500 rounded-full bg-green-50"
-                                />
-                              )
-                            case 'rejected':
-                              return (
-                                <div className="flex items-center justify-end space-x-3">
-                                  <StatusTag
-                                    icon={
-                                      <XCircleIcon className="w-5 h-5 mr-1" />
-                                    }
-                                    content="Bị từ chối"
-                                    className="text-red-500 border border-red-500 rounded-full bg-red-50"
-                                  />
-                                  <button
-                                    title="Huỷ ứng tuyển"
-                                    className="flex items-center justify-center px-3 py-2 text-white transition duration-300 rounded-full shadow-md cursor-pointer bg-red hover:bg-red-700"
-                                    onClick={() => handleDeleteApplied(job._id)}
-                                  >
-                                    <span>Huỷ</span>
-                                  </button>
-                                </div>
-                              )
-                            default:
-                              return null
-                          }
-                        })()}
                       </div>
-                    </div>
-                  </div>
-                )
-              })
+                    </article>
+                  )
+                })}
+              </div>
             )}
           </div>
-        )}
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(withdrawTarget)}
+        title="Rút hồ sơ ứng tuyển?"
+        description={`Bạn muốn huỷ đơn ứng tuyển vào vị trí "${withdrawTarget?.title || ''}"?`}
+        confirmLabel="Xác nhận huỷ"
+        variant="danger"
+        loading={withdrawing}
+        onConfirm={confirmWithdraw}
+        onClose={() => setWithdrawTarget(null)}
+      />
     </div>
   )
 }
 
-const StatusTag = ({ icon, content, className }) => {
-  return (
-    <span className={`flex items-center px-3 py-2 font-medium ${className}`}>
-      {icon}
-      {content}
-    </span>
-  )
-}
 export default AppliedJob

@@ -38,24 +38,24 @@ if (isDev) {
     const checkMkcert = spawnSync('mkcert', ['--version'], { stdio: 'pipe' });
 
     if (checkMkcert.status !== 0) {
-      console.error('\n❌ mkcert is not installed. Please install it first: https://github.com/FiloSottile/mkcert\n');
-      process.exit(1);
-    }
-
-    console.log('\n📥 Installing mkcert root CA...\n');
-    spawnSync('mkcert', ['-install'], { stdio: 'inherit' });
-
-    process.chdir(__dirname);
-
-    const result = spawnSync('mkcert', ['localhost'], { stdio: 'inherit' });
-
-    if (result.status === 0 && fs.existsSync(CERT_PATH) && fs.existsSync(KEY_PATH)) {
-      console.log('\n✅ Certificate generated successfully!');
-      console.log('\n🔁 Please restart your browser to trust the new certificate.\n');
-      startHttpsServer();
-    } else {
-      console.warn('\n⚠️ Failed to create HTTPS certs. Falling back to HTTP.\n');
+      console.warn('\n⚠️ mkcert is not installed. Falling back to HTTP server for local development.\n');
       startHttpServer();
+    } else {
+      console.log('\n📥 Installing mkcert root CA...\n');
+      spawnSync('mkcert', ['-install'], { stdio: 'inherit' });
+
+      process.chdir(__dirname);
+
+      const result = spawnSync('mkcert', ['localhost'], { stdio: 'inherit' });
+
+      if (result.status === 0 && fs.existsSync(CERT_PATH) && fs.existsSync(KEY_PATH)) {
+        console.log('\n✅ Certificate generated successfully!');
+        console.log('\n🔁 Please restart your browser to trust the new certificate.\n');
+        startHttpsServer();
+      } else {
+        console.warn('\n⚠️ Failed to create HTTPS certs. Falling back to HTTP.\n');
+        startHttpServer();
+      }
     }
   }
 } else {

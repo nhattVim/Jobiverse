@@ -32,7 +32,7 @@ const StudentSchema = new mongoose.Schema({
   defaultCV: {
     cv: {
       type: mongoose.Schema.Types.ObjectId,
-      refPath: 'defaultCVModel',
+      refPath: 'defaultCV.type',
       default: null
     },
     type: {

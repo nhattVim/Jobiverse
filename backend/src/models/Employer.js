@@ -37,7 +37,28 @@ const EmployerSchema = new mongoose.Schema({
   address: {
     type: String,
     required: true
+  },
+  website: {
+    type: String,
+    default: ''
+  },
+  companySize: {
+    type: String,
+    default: ''
+  },
+  verificationStatus: {
+    type: String,
+    enum: ['pending', 'verified', 'rejected'],
+    default: 'pending'
+  },
+  verificationNote: {
+    type: String,
+    default: ''
+  },
+  verifiedAt: {
+    type: Date,
+    default: null
   }
-})
+}, { timestamps: true })
 
 module.exports = mongoose.model('Employer', EmployerSchema)

@@ -5,7 +5,7 @@ const Employer = require('../models/Employer')
 
 class FavoriteController {
   // [POST] /favorites
-  async saveFavorite(req, res, next) {
+  async saveFavorite(req, res) {
     try {
       const accountId = req.account._id
       const { projectId } = req.body
@@ -28,49 +28,51 @@ class FavoriteController {
   }
 
   // [GET] /favorites
-  async getFavorites(req, res, next) {
+  async getFavorites(req, res) {
     try {
       const accountId = req.account._id
-
-      // Lấy danh sách project còn tồn tại
-      const existingProjects = await Project.find({}).select('_id')
-      const existingProjectIds = new Set(existingProjects.map(p => p._id.toString()))
 
       const favorites = await Favorite.find({ account: accountId })
         .populate({
           path: 'project',
           select: '-__v',
-          populate: { path: 'account', select: 'role avatar' }
+          populate: { path: 'account', select: 'role avatar deleted' }
         })
         .sort({ createdAt: -1 })
+        .lean()
 
-      // Lọc ra các favorite có project tồn tại trong project data
-      const validFavorites = favorites.filter(
-        fav => fav.project && existingProjectIds.has(fav.project._id.toString())
-      )
+      const validFavorites = favorites.filter(fav => fav.project && fav.project.account && !fav.project.account.deleted)
 
-      const favoritesWithProfile = await Promise.all(
-        validFavorites.map(async (fav) => {
-          const project = fav.project
-          let profile = null
-          if (project && project.account) {
-            if (project.account.role === 'student') {
-              const student = await Student.findOne({ account: project.account._id }).select('name')
-              profile = student ? { name: student.name } : null
-            } else if (project.account.role === 'employer') {
-              const employer = await Employer.findOne({ account: project.account._id }).select('companyName')
-              profile = employer ? { companyName: employer.companyName } : null
-            }
+      // Batch profile lookup instead of N+1
+      const studentAccountIds = []
+      const employerAccountIds = []
+      for (const fav of validFavorites) {
+        const acc = fav.project.account
+        if (acc.role === 'student') studentAccountIds.push(acc._id)
+        else if (acc.role === 'employer') employerAccountIds.push(acc._id)
+      }
+
+      const [students, employers] = await Promise.all([
+        studentAccountIds.length ? Student.find({ account: { $in: studentAccountIds } }).select('account name').lean() : [],
+        employerAccountIds.length ? Employer.find({ account: { $in: employerAccountIds } }).select('account companyName verificationStatus').lean() : []
+      ])
+
+      const studentMap = new Map(students.map(s => [s.account.toString(), { name: s.name }]))
+      const employerMap = new Map(employers.map(e => [e.account.toString(), { companyName: e.companyName, verificationStatus: e.verificationStatus }]))
+
+      const favoritesWithProfile = validFavorites.map(fav => {
+        const acc = fav.project.account
+        const profile = acc.role === 'student'
+          ? studentMap.get(acc._id.toString()) || null
+          : employerMap.get(acc._id.toString()) || null
+        return {
+          ...fav,
+          project: {
+            ...fav.project,
+            profile
           }
-          return {
-            ...fav.toObject(),
-            project: {
-              ...project.toObject(),
-              profile
-            }
-          }
-        })
-      )
+        }
+      })
 
       res.status(200).json(favoritesWithProfile)
     } catch (err) {
@@ -79,7 +81,7 @@ class FavoriteController {
   }
 
   // [DELETE] /favorites/:id
-  async removeFavorite(req, res, next) {
+  async removeFavorite(req, res) {
     try {
       const accountId = req.account._id
       const { id } = req.params

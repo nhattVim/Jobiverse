@@ -1,74 +1,53 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,100..900;1,100..900&display=swap");
 @import "tailwindcss";
 @plugin "tailwind-scrollbar";
 
-html {
-  @apply scrollbar-custom;
-  scroll-behavior: smooth;
-}
-
-body {
-  font-family: "Noto Sans", sans-serif;
-  @apply text-black;
-  @apply bg-white;
-  @apply font-medium;
-}
-
-.tinymce-content ul {
-  @apply space-y-1 text-sm list-disc list-inside;
-}
-
-.tinymce-content ol {
-  @apply space-y-1 text-sm list-decimal list-inside;
-}
-
-#current-job {
-  scroll-margin-top: 224px;
-}
-
 @theme {
-  --color-black: #292c39;
-  --color-black-mid: #303240;
-  --color-black-low: #444655;
-  --color-gray-dark: #898b9b;
-  --color-gray: #a9aabc;
-  --color-gray-light: #d4d6e8;
-  --color-white-low: #e5e6f2;
-  --color-white-mid: #eeeffa;
-  --color-white: #f7f8ff;
+  /* Modern editorial-tech palette */
+  --color-canvas: #f6f8fc;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef2f9;
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
+  --color-ink-subtle: #64748b;
+  --color-brand: #1d4ed8;
+  --color-brand-dark: #1e3a8a;
+  --color-brand-soft: #eff6ff;
+  --color-accent: #f59e0b;
+  --color-line: #e2e8f0;
+
+  /* Backward-compatible semantic aliases */
+  --color-black: #0f172a;
+  --color-black-mid: #1e293b;
+  --color-black-low: #334155;
+  --color-gray-dark: #64748b;
+  --color-gray: #94a3b8;
+  --color-gray-light: #cbd5e1;
+  --color-white-low: #eef2f9;
+  --color-white-mid: #f1f5f9;
+  --color-white: #f6f8fc;
   --color-white-bright: #ffffff;
-  --color-blue-mid: #2e51ab;
-  --color-blue: #406bd0;
-  --color-yellow: #edcd59;
-  --color-red: #dc2f2f;
+  --color-blue-mid: #1e3a8a;
+  --color-blue: #1d4ed8;
+  --color-yellow: #f59e0b;
+  --color-red: #e11d48;
 
-  --radius-small: 20px;
-  --radius-medium: 30px;
+  --font-display: "Plus Jakarta Sans", "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --container-7xl: 1448px;
+  --radius-small: 16px;
+  --radius-medium: 24px;
 
-  --breakpoint-lg: 1100px;
+  --container-7xl: 1360px;
+  --breakpoint-lg: 1024px;
 
-  --animate-slideDown: slideDown 0.5s ease-in-out;
-  --animate-slideUp: slideUp 0.3s ease-in-out;
-  --animate-pop: pop 0.3s ease;
-
-  @keyframes slideDown {
-    from {
-      transform: translateY(-100%);
-    }
-
-    to {
-      transform: translateY(0);
-    }
-  }
+  --animate-slideUp: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-pop: pop 0.28s ease;
 
   @keyframes slideUp {
     from {
-      transform: translateY(15%);
+      transform: translateY(10px);
       opacity: 0;
     }
-
     to {
       transform: translateY(0);
       opacity: 1;
@@ -76,31 +55,201 @@ body {
   }
 
   @keyframes pop {
-    0% {
-      transform: scale(1);
+    0% { transform: scale(1); }
+    40% { transform: scale(1.28); }
+    100% { transform: scale(1); }
+  }
+}
+
+html {
+  @apply scrollbar-custom;
+  scroll-behavior: smooth;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Visible focus rings for keyboard navigation (WCAG 2.4.7) */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* Native modal dialog best practices (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.modern-dialog {
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.2s ease-out,
+    display 0.2s ease-out,
+    overlay 0.2s ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.modern-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  .modern-dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+/* Off-screen content rendering deferral (Modern Web Guidance: defer-rendering-heavy-content) */
+.cv-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 380px;
+}
+
+.cv-deferred-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 168px;
+}
+
+/* Scroll-driven lift animation on compositor thread (preserves full contrast at all scroll positions) */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes mwg-reveal-up {
+      from {
+        transform: translateY(18px) scale(0.99);
+      }
+      to {
+        transform: translateY(0) scale(1);
+      }
     }
 
-    40% {
-      transform: scale(1.4);
-    }
-
-    100% {
-      transform: scale(1);
+    .reveal-on-scroll {
+      animation: mwg-reveal-up auto ease-out backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 28%;
     }
   }
 }
 
+/* Responsive container-queried data table (Modern Web Guidance: responsive-table) */
+.responsive-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.responsive-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.responsive-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+@container (width < 640px) {
+  .responsive-table-stack,
+  .responsive-table-stack thead,
+  .responsive-table-stack tbody,
+  .responsive-table-stack tr,
+  .responsive-table-stack th,
+  .responsive-table-stack td {
+    display: block;
+  }
+
+  .responsive-table-stack thead {
+    display: none;
+  }
+
+  .responsive-table-stack tbody tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+    background: var(--color-surface);
+    padding: 0.75rem 1rem;
+  }
+
+  .responsive-table-stack tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-block: 0.375rem;
+    padding-inline: 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .responsive-table-stack tbody td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: var(--color-ink-muted);
+    text-align: left;
+  }
+}
+
+.tinymce-content ul {
+  @apply space-y-1.5 text-sm list-disc list-inside text-ink-muted;
+}
+
+.tinymce-content ol {
+  @apply space-y-1.5 text-sm list-decimal list-inside text-ink-muted;
+}
+
+.tinymce-content p {
+  @apply leading-relaxed text-ink-muted mb-2;
+}
+
+#current-job {
+  scroll-margin-top: 120px;
+}
+
 @utility container-responsive {
-  @apply px-4 mx-auto max-w-7xl lg:px-6;
+  @apply px-4 sm:px-6 mx-auto max-w-7xl;
 }
 
 @utility bg-gradient-blue-right {
-  background: linear-gradient(270deg, #2e51ab 0%, #132145 100%);
+  background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 58%, #1d4ed8 100%);
+}
+
+@utility bg-gradient-blue-left {
+  background: linear-gradient(125deg, #1d4ed8 0%, #1e3a8a 55%, #0f172a 100%);
 }
 
 @utility bg-filter-button {
-  background: #eeeffa;
-  box-shadow: 0px -20px 30px #eeeffa;
+  background: var(--color-surface);
+  box-shadow: 0 -10px 24px -8px rgb(15 23 42 / 0.08);
 }
 
 @utility scrollbar-gutter-stable {
@@ -108,24 +257,25 @@ body {
 }
 
 @utility scrollbar-custom {
-  @apply scrollbar-thin scrollbar-thumb-gray-light scrollbar-track-white-bright;
+  @apply scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent;
 }
 
 @utility scrollbar-custom-filter {
-  @apply scrollbar-thin scrollbar-thumb-gray-light scrollbar-track-white-mid;
+  @apply scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent;
 }
 
 @utility input-field {
-  @apply h-[50px] px-4 rounded-full outline-none text-base bg-white-bright
+  @apply h-12 px-4 rounded-xl border border-line outline-none text-sm bg-surface text-ink placeholder:text-ink-subtle transition-colors;
 }
 
 @utility input-field-focus {
-  @apply focus:outline-none focus:ring-2 focus:ring-blue
+  @apply focus:border-brand focus:ring-2 focus:ring-brand/20;
 }
 
 select {
-  @apply scrollbar-custom
+  @apply scrollbar-custom;
 }
+
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;

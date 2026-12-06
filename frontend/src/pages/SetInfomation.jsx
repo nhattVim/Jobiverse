@@ -2,8 +2,7 @@ import React, { useState, useEffect, useContext } from 'react'
 import Sidebar from '../components/Sidebar'
 import apiFetch from '../services/api'
 import BannerText from '../components/BannerText'
-import { ToastContainer, toast } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
+import { toast } from 'react-toastify'
 import { UserContext } from '../contexts/UserContext'
 import EmployerInfo from '../components/EmployerInfo'
 import StudentInfo from '../components/StudentInfo'
@@ -26,6 +25,9 @@ const defaultProfiles = {
     industry: '',
     address: '',
     prove: '',
+    website: '',
+    companySize: '',
+    verificationStatus: 'pending',
     interests: ['']
   }
 }
@@ -75,16 +77,20 @@ const SetInformation = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target
-    setProfile(prev => ({ ...prev, [name]: value }))
+    setProfile((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'major' ? { specialization: '' } : {})
+    }))
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoadingSubmit(true)
     try {
-      const endpoint =
-        user.role === 'student' ? '/students/me' : '/employers/me'
-      await apiFetch(endpoint, 'PUT', profile)
+      const endpoint = user.role === 'student' ? '/students/me' : '/employers/me'
+      const { verificationStatus: _ignoreStatus, ...payload } = profile
+      await apiFetch(endpoint, 'PUT', payload)
 
       const userDetail = await apiFetch('/account/detail', 'GET')
       setUser(userDetail)
@@ -92,13 +98,14 @@ const SetInformation = () => {
       toast.success('Cập nhật thông tin thành công!')
     } catch (err) {
       console.error(err)
-      toast.error('Cập nhật thất bại. Vui lòng thử lại.')
+      toast.error(err.message || 'Cập nhật thất bại. Vui lòng thử lại.')
     } finally {
       setLoadingSubmit(false)
     }
   }
 
   const renderForm = () => {
+    if (!user) return null
     if (user.role === 'student') {
       return (
         <StudentInfo
@@ -110,7 +117,8 @@ const SetInformation = () => {
           setProfile={setProfile}
         />
       )
-    } else if (user.role === 'employer') {
+    }
+    if (user.role === 'employer') {
       return (
         <EmployerInfo
           profile={profile}
@@ -120,32 +128,40 @@ const SetInformation = () => {
           loadingSubmit={loadingSubmit}
         />
       )
-    } else {
-      return null
     }
+    return null
   }
 
   return (
-    <div className="min-h-screen">
-      <ToastContainer position="top-right" autoClose={3000} />
+    <div className="min-h-screen pb-16">
       <BannerText
         title="Thông tin cá nhân"
-        caption="Hồ sơ ấn tượng bắt đầu từ những thông tin cá nhân đầy đủ và rõ ràng. Cập nhật chính xác để nhà tuyển dụng có thể dễ dàng kết nối và hiểu rõ tiềm năng của bạn."
+        caption="Hồ sơ ấn tượng bắt đầu từ những thông tin đầy đủ và rõ ràng. Cập nhật chính xác để nhà tuyển dụng và ứng viên dễ dàng kết nối."
       />
 
-      <div className="flex items-start gap-16 px-6 py-20 mx-auto max-w-7xl">
-        <div className="flex-shrink-0 w-1/4">
-          <Sidebar />
-        </div>
+      <div className="container-responsive py-8 sm:py-12">
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+          <aside className="lg:col-span-3">
+            <Sidebar />
+          </aside>
 
-        <div className="flex-1">
-          {loading ? (
-            <div className="flex items-center justify-center w-full h-full p-10">
-              <p>Đang tải dữ liệu...</p>
-            </div>
-          ) : (
-            renderForm()
-          )}
+          <div className="lg:col-span-9">
+            {loading ? (
+              <div className="h-72 rounded-3xl border border-line bg-surface animate-pulse" />
+            ) : user?.role === 'admin' ? (
+              <div className="rounded-3xl border border-line bg-surface p-6 sm:p-8 shadow-xs space-y-2.5">
+                <h2 className="font-display text-xl font-bold text-ink">Tài khoản Quản trị viên</h2>
+                <p className="text-sm text-ink-muted">
+                  Email: <strong className="text-ink">{email}</strong>
+                </p>
+                <p className="text-sm text-ink-muted">
+                  Bạn có toàn quyền kiểm duyệt tin tuyển dụng, xác minh doanh nghiệp và quản trị hệ thống.
+                </p>
+              </div>
+            ) : (
+              renderForm()
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -1,211 +1,189 @@
-/* eslint-disable indent */
-import { useState, useMemo, useEffect, useContext } from 'react'
+import React, { useContext, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   MapPinIcon,
   CurrencyDollarIcon,
+  HeartIcon,
   ClockIcon,
-  CheckCircleIcon,
-  XCircleIcon,
-  EyeIcon,
-  InboxArrowDownIcon
+  CheckBadgeIcon,
+  BriefcaseIcon
 } from '@heroicons/react/24/outline'
-import ButtonArrowOne from '../shared/ButtonArrowOne'
-import { Link } from 'react-router-dom'
-import { ApplicationStatusContext } from '../contexts/ApplicationStatusContext'
+import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid'
+import { toast } from 'react-toastify'
+import apiFetch from '../services/api'
 import { UserContext } from '../contexts/UserContext'
+import { ApplicationStatusContext } from '../contexts/ApplicationStatusContext'
+import { resolveAvatarSrc } from '../utils/avatarUtils'
+import { APPLICATION_STATUS_META, badgeClasses, formatRelativeDate, formatSalary } from '../utils/formatters'
+import { ROUTES } from '../routes/routePaths'
 
-const JobListItem = ({ job, a, b }) => {
-  const [majors, setMajors] = useState([])
-  const [specs, setSpecs] = useState([])
-  const { statusMap } = useContext(ApplicationStatusContext)
+const JobListItem = ({ job, majors = [], specs = [], a = [], b = [] }) => {
+  const [isFavorited, setIsFavorited] = useState(false)
   const { user } = useContext(UserContext)
-  const applicantStatus = statusMap[job._id]?.status
+  const { statusMap } = useContext(ApplicationStatusContext)
+  const navigate = useNavigate()
 
-  const isOwner = job?.account?._id === user?._id
+  const majorList = majors.length ? majors : a
+  const specList = specs.length ? specs : b
 
-  useEffect(() => {
-    setMajors(a)
-    setSpecs(b)
-  }, [a, b])
+  const applicantStatus = statusMap[job?._id]?.status
+  const statusMeta = applicantStatus ? APPLICATION_STATUS_META[applicantStatus] : null
+  const isOwner = Boolean(user && job?.account?._id === user._id)
+  const ownerName = job?.profile?.companyName || job?.profile?.name || 'Nhà tuyển dụng'
+  const isVerified = job?.profile?.verificationStatus === 'verified'
 
-  const majorMap = useMemo(() => {
-    const map = {}
-    majors.forEach((m) => {
-      map[m._id] = m.name
-    })
-    return map
-  }, [majors])
+  const majorNames = (job.major || [])
+    .map((m) => (typeof m === 'object' ? m.name : majorList.find((x) => x._id === m)?.name))
+    .filter(Boolean)
+    .slice(0, 2)
 
-  const specializationMap = useMemo(() => {
-    const map = {}
-    specs.forEach((s) => {
-      map[s._id] = s.name
-    })
-    return map
-  }, [specs])
+  const specNames = (job.specialization || [])
+    .map((s) => (typeof s === 'object' ? s.name : specList.find((x) => x._id === s)?.name))
+    .filter(Boolean)
+    .slice(0, 2)
 
-  const TagList = ({ ids = [], map, className }) => {
-    return ids
-      .filter((id, index, self) => map[id] && self.indexOf(id) === index)
-      .map((id) => (
-        <div
-          key={id}
-          className={`text-center py-1 px-2.5 border rounded-full ${className}`}
-        >
-          <p className="text-sm text-black-low">{map[id]}</p>
-        </div>
-      ))
+  const handleFavorite = async () => {
+    if (!user) {
+      toast.info('Vui lòng đăng nhập để lưu việc làm')
+      navigate(ROUTES.LOGIN)
+      return
+    }
+    const nextState = !isFavorited
+    setIsFavorited(nextState)
+    try {
+      if (nextState) {
+        await apiFetch('/favorites', 'POST', { projectId: job._id })
+        toast.success('Đã lưu việc làm')
+      } else {
+        await apiFetch(`/favorites/${job._id}`, 'DELETE')
+        toast.info('Đã bỏ lưu việc làm')
+      }
+    } catch {
+      setIsFavorited(!nextState)
+    }
   }
 
   return (
-    <div className="flex flex-col items-start gap-[30px] p-10 bg-white-mid rounded-medium w-full">
-      <div className="flex flex-col items-start gap-5 w-full pb-[15px] border-b border-b-gray-light">
-        <div className="flex items-start justify-between w-full">
-          <div className="flex items-center w-full gap-5">
-            <div className="w-[60px] h-[60px] bg-white-bright border border-white-low rounded-small flex justify-center items-center shrink-0">
-              <img
-                src={`data:image/png;base64,${job.account?.avatar?.data}`}
-                alt="imgcompany"
-                className="object-cover w-10 h-10 rounded-full"
-              />
+    <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs transition-all hover:border-brand/40 hover:shadow-md cv-deferred-card">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="flex items-start gap-4 min-w-0">
+          <img
+            src={resolveAvatarSrc(job.account?.avatar)}
+            onError={(e) => { e.currentTarget.src = '/default-avatar.png' }}
+            alt={ownerName}
+            width={56}
+            height={56}
+            loading="lazy"
+            className="h-14 w-14 shrink-0 rounded-2xl border border-line bg-canvas object-cover"
+          />
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {job.isFeatured && (
+                <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                  Nổi bật
+                </span>
+              )}
+              <span className="rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand uppercase">
+                {job.workType === 'online' ? 'Online' : 'Offline'}
+              </span>
+              {job.createdAt && (
+                <span className="text-xs text-ink-subtle">{formatRelativeDate(job.createdAt)}</span>
+              )}
             </div>
 
-            <div className="flex flex-col justify-center w-full gap-1">
-              <Link
-                to={`/job-detail/${job._id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[22px] font-semibold leading-[28.6px] line-clamp-1 hover:text-blue transition-colors duration-300"
-              >
+            <h3 className="mt-1.5 font-display text-lg font-bold text-ink">
+              <Link to={`/job-detail/${job._id}`} className="hover:text-brand transition-colors">
                 {job.title}
               </Link>
-              <p className="text-[16px] font-normal leading-[21px] text-black-low line-clamp-2 w-4/5">
-                {job.account?.role === 'employer'
-                  ? job.profile?.companyName
-                  : job.profile?.name}
-              </p>
-            </div>
-          </div>
+            </h3>
 
-          <div className="px-2 py-1  bg-yellow rounded-[5px] whitespace-nowrap">
-            {job.workType}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center">
-            <CurrencyDollarIcon className="w-6 h-6 text-blue mr-[6px]" />
-            <p className="text-black-low">{job.salary}</p>
-          </div>
-          <div className="flex items-center">
-            <MapPinIcon className="w-6 h-6 text-blue mr-[6px]" />
-            <p className="text-black-low">
-              {[
-                job.location?.ward,
-                job.location?.district,
-                job.location?.province
-              ]
-                .filter(Boolean)
-                .join(', ')}
+            <p className="mt-0.5 flex items-center gap-1 text-sm font-medium text-ink-muted">
+              <span className="truncate">{ownerName}</span>
+              {isVerified && (
+                <CheckBadgeIcon className="h-4 w-4 shrink-0 text-brand" title="Doanh nghiệp đã xác minh" />
+              )}
             </p>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-ink-muted">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <CurrencyDollarIcon className="h-4 w-4 text-brand" aria-hidden="true" />
+                {formatSalary(job.salary)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPinIcon className="h-4 w-4 text-ink-subtle" aria-hidden="true" />
+                {job.location?.province || 'Toàn quốc'}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <BriefcaseIcon className="h-4 w-4 text-ink-subtle" aria-hidden="true" />
+                {job.expRequired === 0 || !job.expRequired ? 'Không yêu cầu KN' : `${job.expRequired} năm KN`}
+              </span>
+              {job.deadline && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-ink-subtle">
+                  <ClockIcon className="h-4 w-4" aria-hidden="true" />
+                  Hạn: {new Date(job.deadline).toLocaleDateString('vi-VN')}
+                </span>
+              )}
+            </div>
+
+            {(majorNames.length > 0 || specNames.length > 0) && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {[...majorNames, ...specNames].map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-lg bg-canvas border border-line px-2.5 py-0.5 text-xs font-medium text-ink-muted"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-      </div>
 
-      <div className="flex items-center justify-between w-full">
-        <div className="flex flex-wrap w-3/4 gap-2">
-          <TagList
-            ids={job.major}
-            map={majorMap}
-            className="h-8 text-blue-800 bg-blue-100 border-blue-500"
-          />
-          <TagList
-            ids={job.specialization}
-            map={specializationMap}
-            className="h-8 text-green-800 bg-green-100 border-green-500"
-          />
-        </div>
-
-        {isOwner ? (
-          <ButtonArrowOne selectedPage={`/job/${job._id}`}>
-            Chỉnh sửa
-          </ButtonArrowOne>
-        ) : user?.role === 'employer' ? (
-          <StatusTag
-            icon={<EyeIcon className="w-5 h-5 mr-1" />}
-            content="Chỉ được xem"
-            className="border rounded-full text-blue border-blue bg-blue-50"
-          />
-        ) : applicantStatus ? (
-          (() => {
-            switch (applicantStatus) {
-              case 'pending':
-                return (
-                  <StatusTag
-                    icon={<ClockIcon className="w-5 h-5 mr-1" />}
-                    content="Đang chờ duyệt"
-                    className="text-yellow-500 border border-yellow-500 rounded-full bg-yellow-50"
-                  />
-                )
-              case 'accepted':
-                return (
-                  <StatusTag
-                    icon={<CheckCircleIcon className="w-5 h-5 mr-1" />}
-                    content="Đã duyệt"
-                    className="text-green-500 border border-green-500 rounded-full bg-green-50"
-                  />
-                )
-              case 'rejected':
-                return (
-                  <StatusTag
-                    icon={<XCircleIcon className="w-5 h-5 mr-1" />}
-                    content="Bị từ chối"
-                    className="text-red-500 border border-red-500 rounded-full bg-red-50"
-                  />
-                )
-
-              case 'invited':
-                return (
-                  <StatusTag
-                    icon={<InboxArrowDownIcon className="w-5 h-5 mr-1" />}
-                    content="Được mời"
-                    className="text-orange-500 border border-orange-500 rounded-full bg-orange-50"
-                  />
-                )
-              default:
-                return (
-                  <ButtonArrowOne
-                    selectedPage={`/job-detail/${job._id}?openApply=true`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Ứng tuyển
-                  </ButtonArrowOne>
-                )
-            }
-          })()
-        ) : (
-          <ButtonArrowOne
-            selectedPage={`/job-detail/${job._id}?openApply=true`}
-            target="_blank"
-            rel="noopener noreferrer"
+        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-line">
+          <button
+            type="button"
+            onClick={handleFavorite}
+            aria-label={isFavorited ? 'Bỏ lưu tin' : 'Lưu tin'}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-canvas text-brand hover:border-brand hover:bg-brand-soft transition-colors cursor-pointer"
           >
-            Ứng tuyển
-          </ButtonArrowOne>
-        )}
-      </div>
-    </div>
-  )
-}
+            {isFavorited ? (
+              <HeartSolidIcon className="h-5 w-5 text-rose-600 animate-pop" />
+            ) : (
+              <HeartIcon className="h-5 w-5" />
+            )}
+          </button>
 
-const StatusTag = ({ icon, content, className }) => {
-  return (
-    <span
-      className={`flex items-center h-[46px] px-3 font-medium ${className}`}
-    >
-      {icon}
-      {content}
-    </span>
+          {isOwner ? (
+            <Link
+              to={`/job/${job._id}`}
+              className="rounded-xl border border-brand bg-brand-soft px-4 py-2 text-xs sm:text-sm font-semibold text-brand hover:bg-brand hover:text-white transition-colors"
+            >
+              Chỉnh sửa
+            </Link>
+          ) : user?.role === 'employer' || user?.role === 'admin' ? (
+            <Link
+              to={`/job-detail/${job._id}`}
+              className="rounded-xl border border-line bg-canvas px-4 py-2 text-xs sm:text-sm font-semibold text-ink hover:bg-surface-muted transition-colors"
+            >
+              Xem chi tiết
+            </Link>
+          ) : statusMeta ? (
+            <span className={`rounded-xl border px-3 py-1.5 text-xs font-semibold ${badgeClasses(statusMeta.tone)}`}>
+              {statusMeta.label}
+            </span>
+          ) : (
+            <Link
+              to={`/job-detail/${job._id}?openApply=true`}
+              className="rounded-xl bg-brand px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
+            >
+              Ứng tuyển
+            </Link>
+          )}
+        </div>
+      </div>
+    </article>
   )
 }
 

@@ -1,156 +1,156 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useContext } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { CurrencyDollarIcon, MapPinIcon, TrashIcon, HeartIcon } from '@heroicons/react/24/outline'
+import { toast } from 'react-toastify'
 import Sidebar from '../components/Sidebar'
 import BannerText from '../components/BannerText'
-import ButtonArrowOne from '../shared/ButtonArrowOne'
 import apiFetch from '../services/api'
-import { CurrencyDollarIcon, MapPinIcon } from '@heroicons/react/24/outline'
-import { Link, useNavigate } from 'react-router-dom'
 import { formatDateTime } from '../utils/dateTimeUtils'
+import { resolveAvatarSrc } from '../utils/avatarUtils'
+import { formatSalary } from '../utils/formatters'
+import { UserContext } from '../contexts/UserContext'
 
 const SavedJob = () => {
   const [favoriteJobs, setFavoriteJobs] = useState([])
   const [loading, setLoading] = useState(true)
+  const { user } = useContext(UserContext)
   const navigate = useNavigate()
 
   useEffect(() => {
-    const fetchFavoriteJobs = async () => {
-      try {
-        const data = await apiFetch('/favorites', 'GET')
-        setFavoriteJobs(data)
-      } catch (err) {
-        console.log('Error fetch favorite job', err.message)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchFavoriteJobs()
+    let ignore = false
+    apiFetch('/favorites', 'GET')
+      .then((data) => {
+        if (!ignore) setFavoriteJobs(Array.isArray(data) ? data : [])
+      })
+      .catch(() => {
+        if (!ignore) toast.error('Không thể tải danh sách việc đã lưu')
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+    return () => { ignore = true }
   }, [])
 
   const handleDelete = async (projectId) => {
     try {
       await apiFetch(`/favorites/${projectId}`, 'DELETE')
-      setFavoriteJobs((prevJobs) =>
-        prevJobs.filter((job) => job.project._id !== projectId)
-      )
+      setFavoriteJobs((prev) => prev.filter((item) => item.project?._id !== projectId))
+      toast.info('Đã bỏ lưu việc làm')
     } catch (err) {
-      console.log('Cannot delete favorite job', err.message)
+      toast.error('Không thể bỏ lưu: ' + err.message)
     }
   }
-  console.log(favoriteJobs)
 
   return (
-    <div className="relative min-h-screen">
+    <div className="min-h-screen pb-16">
       <BannerText
         title="Việc làm đã lưu"
-        caption="Xem lại danh sách những việc làm mà bạn đã lưu trước đó. Ứng tuyển ngay để không bỏ lỡ cơ hội nghề nghiệp dành cho bạn."
+        caption="Xem lại những dự án bạn đang quan tâm và ứng tuyển kịp thời trước hạn nộp hồ sơ."
       />
 
-      <div className="flex items-start gap-16 px-6 py-20 mx-auto max-w-7xl">
-        <div className="flex-shrink-0 w-1/4">
-          <Sidebar />
-        </div>
-        {loading ? (
-          <div className="flex items-center justify-center w-full h-60">
-            <p className="text-lg text-gray-500">Đang tải việc làm...</p>
-          </div>
-        ) : (
-          <div className="flex-1 space-y-6">
-            {favoriteJobs.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-5 py-6 bg-white-low rounded-medium">
-                <h2 className="w-full text-xl font-semibold text-left pl-6">
-                  Việc làm đã lưu
-                </h2>
-                <img
-                  src="https://cdn-icons-png.freepik.com/256/10488/10488851.png?uid=P110270408&ga=GA1.1.1066839565.1745722550&semt=ais_incoming"
-                  alt="job"
-                  className="w-20"
-                />
-                <p className="text-gray-500 text-center">
-                  Bạn chưa lưu việc làm nào
+      <div className="container-responsive py-8 sm:py-12">
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+          <aside className="lg:col-span-3">
+            <Sidebar />
+          </aside>
+
+          <div className="lg:col-span-9 space-y-4">
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-28 rounded-2xl border border-line bg-surface animate-pulse" />
+                ))}
+              </div>
+            ) : favoriteJobs.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-16 text-center">
+                <HeartIcon className="mx-auto h-10 w-10 text-ink-subtle" aria-hidden="true" />
+                <p className="mt-3 font-display text-lg font-bold text-ink">Chưa có việc làm nào được lưu</p>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Nhấn vào biểu tượng trái tim ở bất kỳ tin tuyển dụng nào để lưu lại xem sau.
                 </p>
                 <button
+                  type="button"
                   onClick={() => navigate('/job-list')}
-                  className="px-5 py-2 text-sm text-white rounded-full cursor-pointer bg-blue hover:bg-blue-700"
+                  className="mt-5 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark cursor-pointer"
                 >
-                  Tìm việc ngay
+                  Khám phá việc làm
                 </button>
               </div>
             ) : (
-              favoriteJobs.map((job, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between p-6 transition shadow bg-white-mid rounded-medium hover:shadow-md"
-                >
-                  <div className="flex items-center space-x-5">
-                    <div className="w-[70px] h-[70px] bg-white border border-white-low rounded-small flex justify-center items-center">
+              favoriteJobs.map((item) => {
+                const job = item.project
+                if (!job) return null
+                return (
+                  <article
+                    key={item._id || job._id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-5 shadow-xs hover:border-brand/40 transition-colors"
+                  >
+                    <div className="flex items-start gap-4 min-w-0">
                       <img
-                        src={`data:image/png;base64,${job.project?.account?.avatar?.data}`}
-                        alt="imgcompany"
-                        className="object-cover w-10 h-10 rounded-full"
+                        src={resolveAvatarSrc(job.account?.avatar)}
+                        onError={(e) => { e.currentTarget.src = '/default-avatar.png' }}
+                        alt={job.profile?.companyName || job.profile?.name || 'Company'}
+                        width={52}
+                        height={52}
+                        className="h-13 w-13 shrink-0 rounded-2xl border border-line bg-canvas object-cover"
                       />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-[22px]">
+                      <div className="min-w-0">
                         <Link
-                          to={`/job-detail/${job.project?._id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[22px] font-semibold leading-[28.6px] line-clamp-1 hover:text-blue transition-colors duration-300"
+                          to={`/job-detail/${job._id}?isFavorited=true`}
+                          className="font-display text-lg font-bold text-ink hover:text-brand transition-colors line-clamp-1"
                         >
-                          {job.project?.title}
+                          {job.title}
                         </Link>
-                      </h3>
-                      <p className="text-black-low mt-2.5">
-                        {job.project?.profile?.name ||
-                          job.project?.profile?.companyName}
-                      </p>
-                      <div className="flex items-center text-black-low space-x-2 mt-2.5">
-                        <span className="flex gap-2 items-center">
-                          <CurrencyDollarIcon className="text-blue w-6 h-6" />
-                          {job.project?.salary}
-                        </span>
-                        <span>|</span>
-                        <span className="flex gap-2 items-cente">
-                          <MapPinIcon className="text-blue w-6 h-6" />
-                          {job.project?.location?.province}
-                        </span>
+                        <p className="text-sm text-ink-muted mt-0.5">
+                          {job.profile?.companyName || job.profile?.name || 'Nhà tuyển dụng'}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-ink-muted">
+                          <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                            <CurrencyDollarIcon className="h-4 w-4 text-brand" />
+                            {formatSalary(job.salary)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPinIcon className="h-4 w-4 text-ink-subtle" />
+                            {job.location?.province || 'Toàn quốc'}
+                          </span>
+                          <span className="text-xs text-ink-subtle">
+                            Đã lưu: {formatDateTime(item.createdAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col justify-between h-full text-right gap-5">
-                    <p className="text-sm text-black-low">
-                      Đã lưu: {formatDateTime(job.createdAt)}
-                    </p>
-                    <div className="flex items-center space-x-3 justify-end">
-                      <ButtonArrowOne>Ứng tuyển</ButtonArrowOne>
-                      <button
-                        onClick={() => handleDelete(job.project._id)}
-                        title="Xóa"
-                        className="w-[46px] h-[46px] flex items-center justify-center rounded-full bg-red hover:bg-red-600 text-white transition duration-300 shadow-md cursor-pointer"
-                      >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          className="w-5 h-5"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {user?.role === 'student' ? (
+                        <Link
+                          to={`/job-detail/${job._id}?openApply=true&isFavorited=true`}
+                          className="rounded-xl bg-brand px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
                         >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M19 7L5 7M10 11V17M14 11V17M5 7L6 19C6 20.105 6.895 21 8 21H16C17.105 21 18 20.105 18 19L19 7M9 7V4C9 3.44772 9.44772 3 10 3H14C14.5523 3 15 3.44772 15 4V7"
-                          />
-                        </svg>
+                          Ứng tuyển ngay
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/job-detail/${job._id}?isFavorited=true`}
+                          className="rounded-xl border border-line bg-canvas px-4 py-2.5 text-xs sm:text-sm font-semibold text-ink hover:bg-surface-muted"
+                        >
+                          Xem chi tiết
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(job._id)}
+                        aria-label="Bỏ lưu tin tuyển dụng"
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <TrashIcon className="h-5 w-5" />
                       </button>
                     </div>
-                  </div>
-                </div>
-              ))
+                  </article>
+                )
+              })
             )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   )

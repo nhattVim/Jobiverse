@@ -1,38 +1,39 @@
-import { React, useState, useContext } from 'react'
-import Logo1 from '../assets/Logo1.svg'
+import React, { useState, useContext } from 'react'
+import Logo2 from '../assets/Logo2.svg'
 import { useNavigate, Link } from 'react-router-dom'
 import apiFetch from '../services/api'
-import { GoogleLogin } from '@react-oauth/google'
-import { UserIcon, LockClosedIcon } from '@heroicons/react/24/solid'
+import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google'
+import {
+  UserIcon,
+  LockClosedIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  ArrowLeftIcon
+} from '@heroicons/react/24/outline'
 import { ROUTES } from '../routes/routePaths'
 import { UserContext } from '../contexts/UserContext'
+
+const GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '635002964281-ot6df7tfd9c9uut42a2s39oaq31u5q5j.apps.googleusercontent.com'
 
 const Login = () => {
   const navigate = useNavigate()
   const [emailOrPhone, setEmailOrPhone] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [step, setStep] = useState(1)
+  const [submitting, setSubmitting] = useState(false)
   const { setUser, updateTimestamp } = useContext(UserContext)
-
-  const handleContinue = () => {
-    if (!emailOrPhone.trim()) return setError('Vui lòng nhập email hoặc số điện thoại')
-    setError('')
-    setStep(2)
-  }
-
-  const handleStepBack = () => {
-    setStep(1)
-    setPassword('')
-    setError('')
-  }
 
   const handleAfterLogin = async () => {
     const user = await apiFetch('/account/detail', 'GET')
     setUser(user)
     updateTimestamp()
 
-    if (!user.profile && user.role === 'employer') {
+    if (user.role === 'admin') {
+      navigate(ROUTES.ADMIN)
+    } else if (!user.profile && user.role === 'employer') {
       navigate(ROUTES.EMPLOYER_PROFILE)
     } else if (!user.profile && user.role === 'student') {
       navigate(ROUTES.STUDENT_PROFILE)
@@ -43,199 +44,170 @@ const Login = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault()
+    setError('')
 
-    if (!emailOrPhone.trim()) return setError('Email hoặc số điện thoại không được để trống')
-    if (!password.trim()) return setError('Mật khẩu không được để trống')
+    if (!emailOrPhone.trim()) return setError('Vui lòng nhập email hoặc số điện thoại')
+    if (!password.trim()) return setError('Vui lòng nhập mật khẩu')
 
+    setSubmitting(true)
     try {
       await apiFetch('/login', 'POST', {
         authProvider: 'local',
-        emailOrPhone,
+        emailOrPhone: emailOrPhone.trim(),
         password
       })
-      handleAfterLogin()
-    } catch (error) {
-      setError(error.message || 'Đăng nhập thất bại, vui lòng thử lại.')
-      console.error('Đăng nhập thất bại', error)
+      await handleAfterLogin()
+    } catch (err) {
+      setError(err.message || 'Đăng nhập thất bại, vui lòng thử lại.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
   const handleGoogleLogin = async (credentialResponse) => {
+    setError('')
+    setSubmitting(true)
     try {
       await apiFetch('/login', 'POST', {
         authProvider: 'google',
         ggToken: credentialResponse.credential
       })
-      handleAfterLogin()
+      await handleAfterLogin()
     } catch (err) {
-      setError('Đăng nhập thất bại. ' + err.message)
-      console.error('Google login error:', err)
-    }
-  }
-
-  const handleFacebookLogin = () => {
-    window.FB.login(response => {
-      if (!response.authResponse?.accessToken) {
-        setError('Đăng nhập bằng Facebook thất bại.')
-        return
-      }
-
-      handleFacebookLoginAsync(response.authResponse.accessToken)
-    }, { scope: 'public_profile,email' })
-  }
-
-  const handleFacebookLoginAsync = async (accessToken) => {
-    try {
-      await apiFetch('/login', 'POST', {
-        authProvider: 'facebook',
-        fbToken: accessToken
-      })
-      handleAfterLogin()
-    } catch (err) {
-      setError('Đăng nhập bằng Facebook thất bại.')
-      console.error('Facebook login error:', err)
+      setError(err.message || 'Đăng nhập bằng Google thất bại.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-white">
-      <div className="flex flex-col justify-start items-start w-[660px] p-[60px] gap-5 rounded-medium bg-white-mid">
-        <div className="flex justify-center items-center w-[100px] h-[100px] bg-white rounded-full">
-          <img src={Logo1} alt="logo1" className="w-[68px]" />
-        </div>
+    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+      <div className="min-h-dvh bg-canvas flex flex-col justify-center px-4 py-10">
+        <div className="mx-auto w-full max-w-md">
+          <Link
+            to={ROUTES.HOME}
+            className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-muted hover:text-brand transition-colors"
+          >
+            <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
+            Quay về trang chủ
+          </Link>
 
-        <div className="flex flex-col gap-2.5">
-          <h2 className="text-3xl font-bold">Đăng nhập ở đây</h2>
-          <p className="font-medium leading-6">
-            {step === 1
-              ? 'Điền vào email hoặc số điện thoại của bạn để tiếp tục.'
-              : step === 2
-                ? 'Nhập mật khẩu của bạn để tiếp tục.'
-                : ''}
-          </p>
-        </div>
-
-        {error && <p className="text-sm text-red-600">{error}</p>}
-
-        <form onSubmit={handleLogin} className="w-full">
-          <div className="flex flex-col gap-5">
-
-            {/* Bước 1: Nhập email hoặc số điện thoại */}
-            {step === 1 && (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <div className="relative w-full">
-                    <UserIcon className="absolute w-5 h-5 text-gray-400 transform -translate-y-1/2 pointer-events-none left-4 top-1/2" />
-                    <input
-                      type="text"
-                      id="emailOrPhone"
-                      placeholder="Nhập email hoặc số điện thoại"
-                      className="w-full h-[50px] pl-12 pr-4 py-2 bg-white-bright rounded-full focus:outline-none focus:ring-2 focus:ring-blue"
-                      value={emailOrPhone}
-                      onChange={(e) => setEmailOrPhone(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          if (!emailOrPhone.trim()) {
-                            setError('Vui lòng nhập email hoặc số điện thoại')
-                          } else {
-                            setError('')
-                            setStep(2)
-                          }
-                        }
-                      }}
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleContinue}
-                  className="w-full h-[50px] bg-blue text-white font-bold rounded-full hover:bg-blue-mid transition"
-                >
-                  Tiếp tục
-                </button>
-              </>
-            )}
-
-            {/* Bước 2: Nhập mật khẩu */}
-            {step === 2 && (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="password" className="font-medium leading-6">
-                    Mật khẩu
-                  </label>
-                  <div className="relative w-full">
-                    <LockClosedIcon className="absolute w-5 h-5 text-gray-400 transform -translate-y-1/2 pointer-events-none left-4 top-1/2" />
-                    <input
-                      type="password"
-                      id="password"
-                      placeholder="Nhập mật khẩu"
-                      className="w-full h-[50px] pl-12 pr-4 py-2 bg-white-bright rounded-full focus:outline-none focus:ring-2 focus:ring-blue"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  className="w-full h-[50px] bg-blue text-white font-bold rounded-full hover:bg-blue-mid transition"
-                >
-                  Đăng nhập
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStepBack}
-                  className="underline text-blue"
-                >
-                  Quay lại
-                </button>
-              </>
-            )}
-          </div>
-        </form>
-
-        {step === 1 && (
-          <>
-            <div className="flex items-center w-full gap-4">
-              <hr className="flex-grow border-t border-gray-300" />
-              <span className="text-sm text-gray-500 whitespace-nowrap">Or</span>
-              <hr className="flex-grow border-t border-gray-300" />
+          <div className="rounded-3xl border border-line bg-surface p-7 sm:p-9 shadow-sm">
+            <div className="mb-6">
+              <img src={Logo2} alt="Jobiverse" width={132} height={34} className="h-8 w-auto mb-5" />
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+                Đăng nhập tài khoản
+              </h1>
+              <p className="mt-1.5 text-sm text-ink-muted">
+                Chào mừng trở lại. Tiếp tục quản lý hồ sơ, dự án và tuyển dụng.
+              </p>
             </div>
 
-            <div className="flex flex-col items-center w-full gap-4">
+            {error && (
+              <div
+                role="alert"
+                className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+              >
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label htmlFor="emailOrPhone" className="mb-1.5 block text-sm font-semibold text-ink">
+                  Email hoặc số điện thoại
+                </label>
+                <div className="relative">
+                  <UserIcon
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-subtle"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    id="emailOrPhone"
+                    autoComplete="username"
+                    placeholder="name@example.com hoặc 0912345678"
+                    className="input-field input-field-focus w-full pl-11"
+                    value={emailOrPhone}
+                    onChange={(e) => setEmailOrPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="password" className="text-sm font-semibold text-ink">
+                    Mật khẩu
+                  </label>
+                  <Link
+                    to={ROUTES.FORGOT_PASSWORD}
+                    className="text-xs font-semibold text-brand hover:underline"
+                  >
+                    Quên mật khẩu?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <LockClosedIcon
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-subtle"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    id="password"
+                    autoComplete="current-password"
+                    placeholder="Nhập mật khẩu của bạn"
+                    className="input-field input-field-focus w-full pl-11 pr-11"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-subtle hover:text-ink cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeSlashIcon className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <EyeIcon className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="h-12 w-full rounded-xl bg-brand font-semibold text-white hover:bg-brand-dark transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+              </button>
+            </form>
+
+            <div className="my-6 flex items-center gap-3">
+              <hr className="flex-1 border-line" />
+              <span className="text-xs font-medium text-ink-subtle">Hoặc tiếp tục với</span>
+              <hr className="flex-1 border-line" />
+            </div>
+
+            <div className="flex justify-center">
               <GoogleLogin
                 onSuccess={handleGoogleLogin}
                 onError={() => setError('Đăng nhập bằng Google thất bại')}
+                width="320"
               />
-
-              <button
-                onClick={handleFacebookLogin}
-                className="px-6 bg-white h-[50px] flex items-center justify-center gap-3 border border-gray-300 text-black font-medium rounded-lg hover:bg-gray-100 transition cursor-pointer"
-              >
-                <img
-                  src="https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg"
-                  alt="Facebook"
-                  className="w-5 h-5"
-                />
-                <span>Tiếp tục với Facebook</span>
-              </button>
             </div>
 
-            <div className="flex items-center justify-between w-full">
-              <p className="font-medium leading-6">
-                Bạn chưa có tài khoản?{' '}
-                <Link to={ROUTES.REGISTER} className="underline text-blue">
-                  Đăng ký
-                </Link>
-              </p>
-              <Link to="/" className="font-medium leading-6 underline text-blue">
-                Quên mật khẩu?
+            <p className="mt-6 text-center text-sm text-ink-muted">
+              Bạn chưa có tài khoản?{' '}
+              <Link to={ROUTES.REGISTER} className="font-semibold text-brand hover:underline">
+                Đăng ký ngay
               </Link>
-            </div>
-          </>
-        )}
+            </p>
+          </div>
+        </div>
       </div>
-    </div>
+    </GoogleOAuthProvider>
   )
 }
 
