@@ -6,16 +6,15 @@
 <div align="center">
     <table>
         <tr>
-            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/1.png?raw=true" alt="Jobiverse Home & Featured Jobs"/></td>
-            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/2.png?raw=true" alt="Job Search & Multi-filter"/></td>
+            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/1.png?raw=true" alt="Jobiverse Home"/></td>
+            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/2.png?raw=true" alt="Job Search & Filters"/></td>
         </tr>
+    </table>
+    <table>
         <tr>
-            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/3.png?raw=true" alt="Job Detail & Verified Company"/></td>
-            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/4.png?raw=true" alt="Student Application & Interview Tracking"/></td>
-        </tr>
-        <tr>
-            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/5.png?raw=true" alt="Employer Job Manager"/></td>
-            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/6.png?raw=true" alt="Admin Moderation & Analytics Dashboard"/></td>
+            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/3.png?raw=true" alt="Job Detail"/></td>
+            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/4.png?raw=true" alt="Student Dashboard"/></td>
+            <td><img src="https://github.com/nhattVim/assets/blob/master/Jobiverse/6.png?raw=true" alt="Admin Dashboard"/></td>
         </tr>
     </table>
 </div>
