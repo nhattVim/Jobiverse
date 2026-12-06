@@ -36,7 +36,7 @@ const MainLayout = () => {
           role="status"
           className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs sm:text-sm font-medium text-amber-900"
         >
-          Máy chủ API hiện chưa phản hồi. Giao diện vẫn hoạt động — hãy kiểm tra cấu hình backend khi thao tác dữ liệu.
+          Máy chủ API hiện chưa phản hồi. Giao diện vẫn hoạt động
         </div>
       )}
 
