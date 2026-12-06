@@ -858,7 +858,7 @@ async function seedAll() {
         account: stKhoi.account._id,
         type: 'application',
         content: 'FPT Software Quy Nhơn đã mời bạn phỏng vấn cho vị trí "Thực tập sinh Frontend ReactJS / TypeScript".',
-        link: '/applied-job',
+        link: '/applied-jobs',
         isRead: false
       },
       {
@@ -872,7 +872,7 @@ async function seedAll() {
         account: stKhoi.account._id,
         type: 'application',
         content: 'Chúc mừng! VNG Digital Business đã chấp nhận hồ sơ của bạn cho vị trí Cộng tác viên Backend Node.js.',
-        link: '/applied-job',
+        link: '/applied-jobs',
         isRead: true
       },
       {
