@@ -1,15 +1,26 @@
+import { reportApiSuccess, reportApiConnectionFailure } from './serverHealth.js'
+
 const API_BASE = import.meta.env.VITE_API_URL
 
 export default async function apiFetch(path, method = 'GET', body = null) {
   const isFormData = body instanceof FormData
 
   try {
-    const res = await fetch(`${API_BASE}${path}`, {
-      method,
-      credentials: 'include',
-      headers: isFormData ? undefined : { 'Content-Type': 'application/json' },
-      body: body ? (isFormData ? body : JSON.stringify(body)) : undefined
-    })
+    let res
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        method,
+        credentials: 'include',
+        headers: isFormData ? undefined : { 'Content-Type': 'application/json' },
+        body: body ? (isFormData ? body : JSON.stringify(body)) : undefined
+      })
+    } catch (error) {
+      reportApiConnectionFailure()
+      throw error
+    }
+
+    if (res.ok) reportApiSuccess()
+    else if ([502, 503, 504].includes(res.status)) reportApiConnectionFailure()
 
     const contentType = res.headers.get('Content-Type') || ''
 
